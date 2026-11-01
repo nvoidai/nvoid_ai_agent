@@ -146,19 +146,21 @@ export class McpRegistryService implements OnApplicationBootstrap, OnModuleDestr
     return entry.tools.find((tool) => tool.name === toolName)?.inputSchema;
   }
 
-  async callTool(serverId: string, toolName: string, args: Record<string, unknown>): Promise<unknown> {
+  async callTool(serverId: string, toolName: string, args: Record<string, unknown>, timeoutOverrideMs?: number): Promise<unknown> {
     const entry = this.requireConnectedServer(serverId);
     const registeredTool = entry.tools.find((tool) => tool.name === toolName);
     if (!registeredTool) throw new Error(`Tool ${toolName} is not available on MCP server ${serverId}.`);
 
     const configuredTimeoutMs = this.configService.get<number>('mcpCallTimeoutMs', 210000);
-    const timeoutMs = serverId === 'serper-search'
-      ? Math.max(configuredTimeoutMs, 300000)
-      : ['apify-boards', 'apify-apna'].includes(serverId)
-        ? Math.max(configuredTimeoutMs, 200000)
-        : serverId === 'mcp-jobspy-speedyapply'
-          ? Math.max(configuredTimeoutMs, 120000)
-          : configuredTimeoutMs;
+    const timeoutMs = timeoutOverrideMs === undefined
+      ? serverId === 'serper-search'
+        ? Math.max(configuredTimeoutMs, 300000)
+        : ['apify-boards', 'apify-apna'].includes(serverId)
+          ? Math.max(configuredTimeoutMs, 200000)
+          : serverId === 'mcp-jobspy-speedyapply'
+            ? Math.max(configuredTimeoutMs, 120000)
+            : configuredTimeoutMs
+      : Math.max(1000, timeoutOverrideMs);
     const result = await withTimeout(entry.client.callTool({ name: toolName, arguments: args }), timeoutMs, `MCP call ${serverId}/${toolName}`);
 
     if (result && typeof result === 'object' && 'isError' in result && result.isError) {

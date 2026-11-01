@@ -31,6 +31,13 @@ export interface SearchResult {
   }>;
   searchReport: SearchSourceReport[];
   backendSync: { synced: boolean; reason?: string };
+  timingsMs: {
+    titlePlanning: number;
+    sourceSearch: number;
+    detailEnrichment: number;
+    aiReranking: number;
+    total: number;
+  };
   orchestration: {
     connectedMcpServers: number;
     connectedSearchTools: number;
@@ -125,11 +132,16 @@ export class JobDiscoveryService {
       throw new BadRequestException('Enter a preferred city, region, or country. Use Worldwide only when you want a global search.');
     }
 
+    const searchStartedAt = Date.now();
     const maximum = this.configService.get<number>('maxSearchResults', 200);
+    const sourceTimeoutMs = this.configService.get<number>('jobSearchSourceTimeoutMs', 30000);
+    const detailTimeoutMs = this.configService.get<number>('jobDetailTimeoutMs', 8000);
+    const aiTimeoutMs = this.configService.get<number>('jobSearchAiTimeoutMs', 5000);
     const requestedLimit = Math.min(Math.max(1, limit), maximum);
     const effectiveProfile: JobProfile = { ...profile, location: profile.location?.trim() || (profile.countries ?? []).filter((country) => country.trim()).join(', ') || 'Worldwide' };
     const servers = this.mcpRegistry.getJobSearchServers().filter((item) => serverIds === undefined || serverIds.includes(item.server.id));
     let titleVariants: string[] = [];
+    const titlePlanningStartedAt = Date.now();
     if (servers.some((entry) => entry.server.id === 'serper-search') && this.aiAgent.isEnabled()) {
       const variantCacheKey = JSON.stringify({
         jobTitle: effectiveProfile.jobTitle.trim().toLowerCase(),
@@ -167,6 +179,8 @@ export class JobDiscoveryService {
         }
       }
     }
+    const titlePlanningMs = Date.now() - titlePlanningStartedAt;
+    const sourceSearchStartedAt = Date.now();
     const sourceResults: JobSourceResult[] = await Promise.all(servers.map(async (entry): Promise<JobSourceResult> => {
       try {
         const args = entry.configured
@@ -223,8 +237,8 @@ export class JobDiscoveryService {
           ? { ...sourceArgs, titleVariants }
           : sourceArgs;
         const result = entry.server.id === 'jobicy'
-          ? await this.callJobicyWithCache(entry.server.id, entry.tool, enhancedSourceArgs)
-          : await this.mcpRegistry.callTool(entry.server.id, entry.tool, enhancedSourceArgs);
+          ? await this.callJobicyWithCache(entry.server.id, entry.tool, enhancedSourceArgs, sourceTimeoutMs)
+          : await this.mcpRegistry.callTool(entry.server.id, entry.tool, enhancedSourceArgs, sourceTimeoutMs);
         const searchId = extractSearchId(result);
         const parsedJobs = entry.server.id === 'jobdatalake' ? parseJobDataLakeSearchResult(result) : parseMcpJobResult(result);
         const rawJobs = parsedJobs.map((raw) => {
@@ -283,6 +297,7 @@ export class JobDiscoveryService {
         };
       }
     }));
+    const sourceSearchMs = Date.now() - sourceSearchStartedAt;
     const searchableServerIds = new Set(servers.map((entry) => entry.server.id));
     const unavailableSources: JobSourceResult[] = this.mcpRegistry.getStatuses()
       .filter((status) => status.enabled)
@@ -333,7 +348,8 @@ export class JobDiscoveryService {
         detailTargetsBySource.set(sourceKey, sourceTargets);
       }
     }
-    const detailTargets = [...detailTargetsBySource.values()].flat().slice(0, 24);
+    const detailTargets = [...detailTargetsBySource.values()].flat().slice(0, 12);
+    const detailEnrichmentStartedAt = Date.now();
     const detailResults = await Promise.all(detailTargets.map((job) => this.enrichJobDetails(
       job,
       sourceForJobId.get(job.id),
@@ -342,15 +358,18 @@ export class JobDiscoveryService {
     const detailById = new Map(detailResults.map((result) => [result.job.id, result.job]));
     for (const sourceResult of sourceResults) {
       const providerId = resolveSourceId(sourceResult.serverId, {}, sourceResult.tool);
-      const requested = detailTargetsBySource.get(sourceResult.serverId + ':' + providerId) ?? [];
+      const requested = detailTargets.filter((job) => sourceForJobId.get(job.id) === sourceResult.serverId && job.source === providerId);
       const providerDetails = detailResults.filter((result) => result.serverId === sourceResult.serverId && result.job.source === providerId);
       sourceResult.detailsRequested = requested.length;
       sourceResult.detailsFetched = providerDetails.filter((result) => result.fetched).length;
       sourceResult.detailTool = providerDetails.find((result) => result.tool)?.tool;
     }
+    const detailEnrichmentMs = Date.now() - detailEnrichmentStartedAt;
     const rankedWithDetails = initiallyRanked.map((job) => detailById.get(job.id) ?? job);
-    const aiCandidates = rankedWithDetails.slice(0, Math.min(100, rankedWithDetails.length));
-    const AIranked = await this.aiAgent.rerankJobs(profile, aiCandidates);
+    const aiCandidates = rankedWithDetails.slice(0, Math.min(30, rankedWithDetails.length));
+    const aiRerankingStartedAt = Date.now();
+    const AIranked = await this.aiAgent.rerankJobs(profile, aiCandidates, aiTimeoutMs);
+    const aiRerankingMs = Date.now() - aiRerankingStartedAt;
     const jobs = [...AIranked, ...rankedWithDetails.slice(aiCandidates.length)].sort((a, b) => b.matchScore - a.matchScore).slice(0, requestedLimit);
 
     let backendSync: { synced: boolean; reason?: string } = { synced: false, reason: 'Backend sync disabled for this search.' };
@@ -379,6 +398,13 @@ export class JobDiscoveryService {
       })),
       searchReport: sourceResults.flatMap((entry) => entry.report ? [entry.report] : []),
       backendSync,
+      timingsMs: {
+        titlePlanning: titlePlanningMs,
+        sourceSearch: sourceSearchMs,
+        detailEnrichment: detailEnrichmentMs,
+        aiReranking: aiRerankingMs,
+        total: Date.now() - searchStartedAt,
+      },
       orchestration: {
         connectedMcpServers: this.mcpRegistry.getConnectedServerIds().length,
         connectedSearchTools: servers.length,
@@ -402,7 +428,8 @@ export class JobDiscoveryService {
     if (!args) return { job, serverId, fetched: false, tool: detailTool.name };
 
     try {
-      const result = await this.mcpRegistry.callTool(serverId, detailTool.name, args);
+      const detailTimeoutMs = this.configService.get<number>('jobDetailTimeoutMs', 8000);
+      const result = await this.mcpRegistry.callTool(serverId, detailTool.name, args, detailTimeoutMs);
       const detailRecords = serverId === 'jobdatalake' ? parseJobDataLakeDetailResult(result) : parseMcpJobResult(result);
       const detail = detailRecords.find((value) => value && typeof value === 'object' && !Array.isArray(value)) as Record<string, unknown> | undefined;
       if (!detail) return { job, serverId, fetched: false, tool: detailTool.name };
@@ -430,14 +457,14 @@ export class JobDiscoveryService {
   }
 
 
-  private async callJobicyWithCache(serverId: string, tool: string, args: Record<string, unknown>): Promise<unknown> {
+  private async callJobicyWithCache(serverId: string, tool: string, args: Record<string, unknown>, timeoutMs: number): Promise<unknown> {
     const cacheKey = JSON.stringify({ serverId, tool, query: args.query ?? args.tag, geo: args.geo, count: args.count ?? args.limit });
     const now = Date.now();
     const cached = this.jobicyCache.get(cacheKey);
     if (cached && cached.expiresAt > now) return cached.result;
     if (cached) this.jobicyCache.delete(cacheKey);
 
-    const result = await this.mcpRegistry.callTool(serverId, tool, args);
+    const result = await this.mcpRegistry.callTool(serverId, tool, args, timeoutMs);
     for (const [key, value] of this.jobicyCache) {
       if (value.expiresAt <= now) this.jobicyCache.delete(key);
     }
