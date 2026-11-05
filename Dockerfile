@@ -8,7 +8,7 @@ RUN mkdir -p /out && git clone --depth 1 https://github.com/amikai/openings-mcp.
 
 FROM ghcr.io/astral-sh/uv:latest AS uv-bin
 
-FROM node:22-bookworm
+FROM node:24-bookworm
 
 WORKDIR /app
 
