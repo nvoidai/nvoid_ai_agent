@@ -48,22 +48,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PORT=3101 MCP_SERVERS_CONFIG=./config/mcp-servers.json NVOID_WEB_SEARCH_ENGINES=duckduckgo NVOID_WEB_SEARCH_MAX_QUERIES=12 NVOID_WEB_SEARCH_PAGES_PER_QUERY=1 NVOID_WEB_SEARCH_MAX_REQUESTS=12 NVOID_WEB_SEARCH_CONCURRENCY=3 NVOID_WEB_CRAWL_MAX_PAGES=25 NVOID_WEB_CRAWL_CONCURRENCY=6 NVOID_WEB_RENDER_FALLBACK=true node dist/main.js > /tmp/nvoid-agent.log 2>&1 &
-          server_pid=$!
+          docker rm --force nvoid-agent-crawler >/dev/null 2>&1 || true
+          docker run --detach --name nvoid-agent-crawler --network host \
+            --env NODE_ENV=production \
+            --env PORT=3101 \
+            --env AGENT_API_KEY="$AGENT_API_KEY" \
+            --env REDIS_HOST=127.0.0.1 \
+            --env REDIS_PORT=6379 \
+            --env AUTO_SUBMIT_ENABLED=false \
+            --env NVOID_WEB_SEARCH_ENGINES=duckduckgo \
+            --env NVOID_WEB_SEARCH_MAX_QUERIES=12 \
+            --env NVOID_WEB_SEARCH_PAGES_PER_QUERY=1 \
+            --env NVOID_WEB_SEARCH_MAX_REQUESTS=12 \
+            --env NVOID_WEB_SEARCH_CONCURRENCY=3 \
+            --env NVOID_WEB_CRAWL_MAX_PAGES=25 \
+            --env NVOID_WEB_CRAWL_CONCURRENCY=6 \
+            --env NVOID_WEB_RENDER_FALLBACK=true \
+            nvoid-agent:ci
           cleanup() {
-            if kill -0 "$server_pid" 2>/dev/null; then
-              kill "$server_pid" || true
-            fi
-            wait "$server_pid" 2>/dev/null || true
-            cat /tmp/nvoid-agent.log
+            docker logs nvoid-agent-crawler 2>&1 || true
+            docker rm --force nvoid-agent-crawler >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
           for attempt in $(seq 1 60); do
             if curl --silent --show-error --fail http://127.0.0.1:3101/api/health > /tmp/nvoid-agent-health.json 2>/dev/null; then
               break
             fi
-            if ! kill -0 "$server_pid" 2>/dev/null; then
-              cat /tmp/nvoid-agent.log
+            container_state="$(docker inspect --format='{{.State.Status}}' nvoid-agent-crawler 2>/dev/null || true)"
+            if [ "$container_state" != "running" ]; then
+              docker logs nvoid-agent-crawler || true
               exit 1
             fi
             sleep 1
