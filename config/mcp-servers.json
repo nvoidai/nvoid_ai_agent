@@ -5,25 +5,97 @@
     "enabled": true,
     "transport": "stdio",
     "command": "node",
-    "args": ["./scripts/public-web-crawler-mcp-server.cjs"],
+    "args": [
+      "./scripts/public-web-crawler-mcp-server.cjs"
+    ],
     "jobSearch": {
       "tool": "search_public_jobs",
       "arguments": {
-        "query": { "$profile": "jobTitle" },
-        "location": { "$profile": "location" },
-        "countries": { "$profile": "countries" },
-        "skills": { "$profile": "skills" },
-        "keywords": { "$profile": "keywords" },
-        "remote": { "$profile": "remote" },
-        "limit": { "$context": "limit" }
+        "query": {
+          "$profile": "jobTitle"
+        },
+        "location": {
+          "$profile": "location"
+        },
+        "countries": {
+          "$profile": "countries"
+        },
+        "skills": {
+          "$profile": "skills"
+        },
+        "keywords": {
+          "$profile": "keywords"
+        },
+        "remote": {
+          "$profile": "remote"
+        },
+        "limit": {
+          "$context": "limit"
+        }
       }
     }
   },
-  { "id": "jobicy", "name": "Jobicy Public Jobs MCP", "enabled": true, "transport": "http", "url": "https://jobicy.com/mcp" },
-  { "id": "himalayas-mcp", "name": "Himalayas Public Jobs MCP", "enabled": true, "transport": "http", "url": "https://mcp.himalayas.app/mcp" },
-  { "id": "metaintro", "name": "MetaIntro Public Jobs MCP", "enabled": true, "transport": "http", "url": "https://www.metaintro.com/api/mcp/public" },
-  { "id": "jobsbylevel", "name": "JobsByLevel Public Jobs MCP", "enabled": true, "transport": "http", "url": "https://jobsbylevel.com/mcp" },
-  { "id": "jobyap", "name": "JobYap Public Jobs MCP", "enabled": true, "transport": "http", "url": "https://mcp.jobyap.com/mcp" },
-  { "id": "youth4work", "name": "Youth4work Public Jobs MCP", "enabled": true, "transport": "http", "url": "https://mcp.youth4work.com/public/mcp" },
-  { "id": "jobspipe-demo", "name": "JobsPipe No-Key Demo MCP", "enabled": true, "transport": "http", "url": "https://jobspipe.dev/mcp" }
+  {
+    "id": "jobicy",
+    "name": "Jobicy Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://jobicy.com/mcp"
+  },
+  {
+    "id": "himalayas-mcp",
+    "name": "Himalayas Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://mcp.himalayas.app/mcp"
+  },
+  {
+    "id": "metaintro",
+    "name": "MetaIntro Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://www.metaintro.com/api/mcp/public"
+  },
+  {
+    "id": "jobsbylevel",
+    "name": "JobsByLevel Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://jobsbylevel.com/mcp"
+  },
+  {
+    "id": "jobyap",
+    "name": "JobYap Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://mcp.jobyap.com/mcp"
+  },
+  {
+    "id": "youth4work",
+    "name": "Youth4work Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://mcp.youth4work.com/public/mcp"
+  },
+  {
+    "id": "jobspipe-demo",
+    "name": "JobsPipe No-Key Demo MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://jobspipe.dev/mcp"
+  },
+  {
+    "id": "jobdatalake",
+    "name": "JobDataLake Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://mcp.jobdatalake.com"
+  },
+  {
+    "id": "aidevboard",
+    "name": "AI Dev Jobs Public MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://aidevboard.com/mcp"
+  }
 ]
