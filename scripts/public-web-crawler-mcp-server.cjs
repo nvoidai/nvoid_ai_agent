@@ -284,6 +284,14 @@ function locationVariants(value) {
 const JOB_SITE_CATALOG = JSON.parse(readFileSync(resolve(__dirname, '../config/job-sites.json'), 'utf8'));
 const JOB_BOARD_SITES = [...new Set(JOB_SITE_CATALOG.flatMap((group) => group.sites.map((site) => site.domain)))];
 
+function sitesForLocation(location) {
+  const requestedCountry = country(location);
+  const worldwideSearch = /^(worldwide|global|anywhere|remote|all countries|all locations)$/i.test(String(location || '').trim());
+  if (worldwideSearch) return JOB_SITE_CATALOG.filter((group) => group.country === 'Global / Remote').flatMap((group) => group.sites.map((site) => site.domain));
+  if (requestedCountry) return JOB_SITE_CATALOG.filter((group) => group.country === requestedCountry || group.country === 'Global / Remote').flatMap((group) => group.sites.map((site) => site.domain));
+  return JOB_BOARD_SITES;
+}
+
 function buildSearchQueries(profile) {
   const role = String(profile.query || profile.jobTitle || '').trim().slice(0, 140);
   const location = String(profile.location || (profile.countries || []).join(' ') || '').trim().slice(0, 100);
@@ -298,13 +306,7 @@ function buildSearchQueries(profile) {
   add('"' + exactRole + '" ' + place + ' careers OR openings OR vacancies');
   add('inurl:jobs "' + exactRole + '" ' + place);
   add('inurl:careers "' + exactRole + '" ' + place);
-  const requestedCountry = country(location);
-  const worldwideSearch = /^(worldwide|global|anywhere|remote|all countries|all locations)$/i.test(location);
-  const targetedSites = worldwideSearch
-    ? JOB_SITE_CATALOG.filter((group) => group.country === 'Global / Remote').flatMap((group) => group.sites.map((site) => site.domain))
-    : requestedCountry
-      ? JOB_SITE_CATALOG.filter((group) => group.country === requestedCountry || group.country === 'Global / Remote').flatMap((group) => group.sites.map((site) => site.domain))
-      : JOB_BOARD_SITES;
+  const targetedSites = sitesForLocation(location);
   for (const site of targetedSites) add('site:' + site + ' "' + role + '" ' + place);
   for (const title of roles.slice(1, 4)) add('"' + title + '" ' + place + ' jobs');
   add('"' + role + '" ' + place + ' company careers apply now');
@@ -987,7 +989,7 @@ async function discover(profile, requestedLimit, depth) {
     report: {
       provider: 'Nvoid autonomous public-web crawler',
       mode: 'Public search-page discovery followed by direct public job-page crawling; no third-party job-data APIs',
-      depth, queryCount: queries.length, jobBoardSitesTargeted: JOB_BOARD_SITES, searchEnginesUsed: engines,
+      depth, queryCount: queries.length, jobBoardSitesTargeted: sitesForLocation(profile.location || (profile.countries || []).join(' ')), searchEnginesUsed: engines,
       searchRequestsPlanned: planned.length, searchPagesFetched: fetchedSearchPages,
       searchRequestsFailed: failures, searchFailureDetails: searchFailureDetails.slice(0, 40),
       searchPageDiagnostics: searchPageDiagnostics.slice(0, 20),
