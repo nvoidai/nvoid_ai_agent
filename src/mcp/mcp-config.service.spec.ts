@@ -14,7 +14,7 @@ describe('McpConfigService public job-search sources', () => {
       args: ['./scripts/public-web-crawler-mcp-server.cjs'],
       jobSearch: { tool: 'search_public_jobs' },
     });
-    expect(remote.length).toBeGreaterThanOrEqual(8);
+    expect(remote.length).toBeGreaterThanOrEqual(12);
     for (const server of remote) {
       expect(server.url).toMatch(/^https:\/\//);
       expect(server.headers ?? {}).toEqual({});
