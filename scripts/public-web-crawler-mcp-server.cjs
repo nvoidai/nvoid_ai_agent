@@ -554,14 +554,30 @@ function companyFromPage(page) {
   return company && !/^(linkedin|naukri|indeed|glassdoor|foundit|apna|job search)$/i.test(company) ? company : '';
 }
 
+
+function extractPageLocation(text) {
+  const source = clean(text);
+  const patterns = [
+    /\b(?:job location|work location|location|based in)\s*(?:is)?\s*[:\-]\s*([a-z0-9][a-z0-9 ,()./'-]{1,90}?)(?=\s+(?:employment type|job type|work mode|workplace|salary|compensation|experience|department|job description|about the role|responsibilities|qualifications)\b|[|;•]|$)/i,
+    /\b(?:position|role|job)\s+(?:is\s+)?based\s+in\s+([a-z][a-z ,().'-]{1,65}?)(?=\s+(?:and|with|as|where|while|to join|on the|at our)\b|[|;•.]|$)/i
+  ];
+  for (const pattern of patterns) {
+    const match = source.match(pattern);
+    const value = clean(match?.[1]).replace(/[,.]+$/, '').slice(0, 100);
+    if (value && !/^(remote|hybrid|onsite|on site|flexible)$/i.test(value)) return value;
+  }
+  return '';
+}
+
 function mapJob(posting, page, candidate, profile, httpStatus, extractionMethod) {
   const canonical = safeUrl(page.canonicalUrl) || safeUrl(candidate.url);
   if (!canonical) return undefined;
-  const title = clean(posting?.title || page.title || candidate.title).slice(0, 240);
+  const title = clean(posting?.title || page.title).slice(0, 240);
   const description = clean(posting?.description || page.description || page.visibleText).slice(0, 12000);
   const organization = clean(posting?.hiringOrganization?.name || companyFromPage(page)).slice(0, 180);
   const location = collectLocation(posting?.jobLocation)
-    || clean(posting?.applicantLocationRequirements?.name || posting?.applicantLocationRequirements || '');
+    || clean(posting?.applicantLocationRequirements?.name || posting?.applicantLocationRequirements || '')
+    || extractPageLocation(page.visibleText);
   const telecommute = /telecommute/i.test(String(posting?.jobLocationType || ''))
     || /\b(remote|telecommute|work from home|distributed team)\b/i.test((location + ' ' + description).slice(0, 6000));
   const locationText = location || (telecommute ? 'Remote · geographic eligibility not stated' : '');
