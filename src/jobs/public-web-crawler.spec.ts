@@ -3,6 +3,7 @@ const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
   JOB_BOARD_SITES: string[];
   isPublicIp: (address: string) => boolean;
   SEARCH_ENGINES: Record<string, (query: string, page: number) => string>;
+  resolveSearchEngines: (configured?: string) => string[];
   buildSearchQueries: (profile: Record<string, unknown>) => string[];
   matchesRole: (title: string, description: string, requested: string) => boolean;
   safeUrl: (url: string, base?: string) => URL | undefined;
@@ -58,6 +59,23 @@ describe('public IP address validation', () => {
     '2002::1',
   ])('rejects private, mapped or reserved IPv6 address %s', (address) => {
     expect(crawler.isPublicIp(address)).toBe(false);
+  });
+});
+
+describe('DuckDuckGo search discovery configuration', () => {
+  it('uses DuckDuckGo web results when no search engine is configured', () => {
+    expect(crawler.resolveSearchEngines(undefined)).toEqual(['duckduckgo']);
+  });
+
+  it('falls back to DuckDuckGo when stale settings only name disabled engines', () => {
+    expect(crawler.resolveSearchEngines('bing,google')).toEqual(['duckduckgo']);
+  });
+
+  it('never enables search engines outside the built-in public DuckDuckGo page', () => {
+    expect(crawler.resolveSearchEngines('duckduckgo,bing,google')).toEqual(['duckduckgo']);
+    expect(Object.keys(crawler.SEARCH_ENGINES)).toEqual(['duckduckgo']);
+    expect(crawler.SEARCH_ENGINES.duckduckgo('Java Developer Bengaluru', 0))
+      .toContain('&ia=web');
   });
 });
 
