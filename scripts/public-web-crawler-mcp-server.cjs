@@ -2,6 +2,8 @@
 'use strict';
 
 const readline = require('node:readline');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
 const { createHash } = require('node:crypto');
 const { lookup } = require('node:dns/promises');
 const { isIP } = require('node:net');
@@ -248,14 +250,7 @@ function isJobUrl(raw, evidence) {
   const path = (url.pathname + url.search).toLowerCase();
   if (/^\/(?:blog|blogs|news|article|articles|search|about|privacy|terms|events|press)(?:\/|$)/i.test(url.pathname)) return false;
   const pathSignal = /(?:^|[\/_-])(?:jobs?|job-listings?|job-openings?|careers?|career-opportunities|positions?|openings?|vacancies|recruitment|recruiting|employment|join-us|work-with-us|internships?|apprenticeships?|fellowships?)(?:[\/?._-]|$)/i.test(path);
-  const domains = [
-    'linkedin.com','naukri.com','indeed.com','indeed.co.in','foundit.in','apna.co','glassdoor.com','wellfound.com','cutshort.io',
-    'instahyre.com','hirist.com','iimjobs.com','shine.com','workindia.in','internshala.com','freshersworld.com',
-    'timesjobs.com','monster.com','monsterindia.com','dice.com','ziprecruiter.com','simplyhired.com','builtin.com','careerbuilder.com',
-    'lever.co','greenhouse.io','ashbyhq.com','myworkdayjobs.com','smartrecruiters.com','workable.com','jobvite.com','icims.com',
-    'successfactors.eu','oraclecloud.com','teamtailor.com','breezy.hr','recruitee.com','pinpoint.com','remoteok.com',
-    'weworkremotely.com','remotive.com','himalayas.app','jobicy.com','arbeitnow.com','workingnomads.com','talent.com','jora.com'
-  ];
+  const domains = JOB_BOARD_SITES;
   const knownBoard = domains.some((domain) => host === domain || host.endsWith('.' + domain)) && url.pathname.split('/').filter(Boolean).length >= 1;
   const textSignal = /\b(job|career|vacanc|recruit|hiring|opening|position|employment opportunity|internship|fellowship)\b/i.test(String(evidence || ''));
   return pathSignal || knownBoard || (textSignal && url.pathname.split('/').filter(Boolean).length >= 1);
@@ -286,56 +281,8 @@ function locationVariants(value) {
   return [...new Set(variants.filter(Boolean))].slice(0, 3);
 }
 
-const JOB_BOARD_SITES = [
-  "linkedin.com/jobs",
-  "naukri.com",
-  "indeed.com",
-  "in.indeed.com",
-  "indeed.co.in",
-  "foundit.in",
-  "apna.co",
-  "glassdoor.com",
-  "wellfound.com/jobs",
-  "cutshort.io",
-  "instahyre.com",
-  "hirist.com",
-  "iimjobs.com",
-  "shine.com",
-  "timesjobs.com",
-  "monsterindia.com",
-  "monster.com",
-  "internshala.com",
-  "freshersworld.com",
-  "workindia.in",
-  "jobs.lever.co",
-  "boards.greenhouse.io",
-  "job-boards.greenhouse.io",
-  "jobs.ashbyhq.com",
-  "myworkdayjobs.com",
-  "jobs.smartrecruiters.com",
-  "jobs.workable.com",
-  "jobs.jobvite.com",
-  "jobs.icims.com",
-  "jobs.teamtailor.com",
-  "jobs.recruitee.com",
-  "successfactors.eu",
-  "oraclecloud.com",
-  "careers.microsoft.com",
-  "ziprecruiter.com",
-  "simplyhired.com",
-  "dice.com",
-  "builtin.com",
-  "careerbuilder.com",
-  "remoteok.com",
-  "weworkremotely.com",
-  "remotive.com",
-  "himalayas.app",
-  "jobicy.com",
-  "arbeitnow.com",
-  "workingnomads.com",
-  "talent.com",
-  "jora.com"
-];
+const JOB_SITE_CATALOG = JSON.parse(readFileSync(resolve(__dirname, '../config/job-sites.json'), 'utf8'));
+const JOB_BOARD_SITES = [...new Set(JOB_SITE_CATALOG.flatMap((group) => group.sites.map((site) => site.domain)))];
 
 function buildSearchQueries(profile) {
   const role = String(profile.query || profile.jobTitle || '').trim().slice(0, 140);
@@ -362,7 +309,7 @@ function buildSearchQueries(profile) {
   }
   const skills = [...new Set([...(profile.skills || []), ...(profile.keywords || [])].map(String).map((item) => item.trim()).filter(Boolean))].slice(0, 5);
   if (skills.length) add('"' + role + '" ' + skills.join(' ') + ' ' + place + ' careers');
-  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 58, 4, 64));
+  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 80, 4, 100));
 }
 
 function decodeSearchUrl(raw, base) {
