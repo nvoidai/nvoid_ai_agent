@@ -1,5 +1,6 @@
 const { spawnSync } = require('node:child_process');
 const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
+  JOB_BOARD_SITES: string[];
   buildSearchQueries: (profile: Record<string, unknown>) => string[];
   matchesRole: (title: string, description: string, requested: string) => boolean;
   safeUrl: (url: string, base?: string) => URL | undefined;
@@ -48,8 +49,28 @@ describe('Nvoid autonomous public web crawler', () => {
     expect(queries.some((query) => query.includes('Bengaluru, India'))).toBe(true);
     expect(queries.some((query) => query.includes('site:naukri.com'))).toBe(true);
     expect(queries.some((query) => query.includes('site:linkedin.com/jobs'))).toBe(true);
-    expect(queries.some((query) => query.includes('site:boards.greenhouse.io'))).toBe(true);
+    expect(queries.some((query) => query.includes('site:in.indeed.com'))).toBe(true);
+    expect(queries.some((query) => query.includes('site:timesjobs.com'))).toBe(true);
+    expect(queries.some((query) => query.includes('site:jobs.lever.co'))).toBe(true);
     expect(queries.some((query) => query.includes('site:jobs.ashbyhq.com'))).toBe(true);
+  });
+
+  it('targets major Indian, global and employer career boards before secondary title expansions', () => {
+    const queries = crawler.buildSearchQueries({
+      query: 'Java Developer',
+      location: 'Bengaluru, India',
+      titleVariants: ['Senior Java Developer', 'Backend Engineer', 'Java Application Developer', 'Software Engineer']
+    });
+    const siteQueries = queries.filter((query) => query.startsWith('site:'));
+    const secondaryTitleIndex = queries.findIndex((query) => query.includes('"Senior Java Developer"'));
+    expect(crawler.JOB_BOARD_SITES).toContain('naukri.com');
+    expect(crawler.JOB_BOARD_SITES).toContain('in.indeed.com');
+    expect(crawler.JOB_BOARD_SITES).toContain('timesjobs.com');
+    expect(crawler.JOB_BOARD_SITES).toContain('jobs.lever.co');
+    expect(crawler.JOB_BOARD_SITES).toContain('myworkdayjobs.com');
+    expect(crawler.JOB_BOARD_SITES).toContain('remoteok.com');
+    expect(siteQueries.length).toBeGreaterThanOrEqual(40);
+    expect(secondaryTitleIndex).toBeGreaterThan(siteQueries.length);
   });
 
   it('does not invent software-developer title variants for non-software engineering roles', () => {
