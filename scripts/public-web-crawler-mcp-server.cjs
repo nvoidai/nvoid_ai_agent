@@ -833,7 +833,32 @@ async function searchEngine(engine, query, page) {
   const url = SEARCH_ENGINES[engine](query, page);
   const response = await fetchHtml(url, { checkRobots: true, timeoutMs: 12000 });
   if (!response.ok) return { results: [], error: response.error, status: response.status, engine, query };
-  return { results: parseSearchHtml(response.html, response.finalUrl, query).map((item) => ({ ...item, engine })), status: response.status };
+
+  let html = response.html;
+  let results = parseSearchHtml(html, response.finalUrl, query);
+  let rendered = false;
+  if (!results.length && process.env.NVOID_WEB_RENDER_FALLBACK !== 'false') {
+    const renderedHtml = await renderPage(response.finalUrl);
+    if (renderedHtml) {
+      const renderedResults = parseSearchHtml(renderedHtml, response.finalUrl, query);
+      if (renderedResults.length) {
+        html = renderedHtml;
+        results = renderedResults;
+        rendered = true;
+      }
+    }
+  }
+
+  return {
+    results: results.map((item) => ({ ...item, engine })),
+    status: response.status,
+    engine,
+    query,
+    rendered,
+    htmlBytes: Buffer.byteLength(html, 'utf8'),
+    resultCount: results.length,
+    pageTitle: extractMeta(html, 'title')
+  };
 }
 
 async function discover(profile, requestedLimit, depth) {
