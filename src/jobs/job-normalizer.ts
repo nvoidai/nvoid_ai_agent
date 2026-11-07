@@ -81,7 +81,7 @@ export function normalizeJob(rawValue: unknown, source: string, profile: JobProf
   if (!title) return undefined;
 
   const company = getString(raw, COMPANY_KEYS);
-  const sourceLabel = getString(raw, ['sourceDomain', 'source']) ?? source;
+  const sourceLabel = getString(raw, ['sourceDomain', 'source_domain', 'sourceName', 'source_name', 'source', 'board']) ?? source;
   const location = getString(raw, LOCATION_KEYS);
   const sourceUrl = normalizeUrl(getString(raw, ['sourceUrl', 'source_url', 'originalUrl', 'original_url', 'postingUrl', 'posting_url', 'externalUrl', 'external_url']));
   const jobUrl = normalizeUrl(getString(raw, ['jobUrl', 'job_url', 'postingUrl', 'posting_url', 'url', 'link', 'jobLink', 'job_link'])) ?? sourceUrl;
