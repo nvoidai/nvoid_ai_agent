@@ -102,7 +102,7 @@ export function normalizeJob(rawValue: unknown, source: string, profile: JobProf
       : typeof raw.is_open === 'boolean' ? raw.is_open
         : typeof raw.closed === 'boolean' ? !raw.closed
           : typeof raw.expired === 'boolean' ? !raw.expired
-            : /^(closed|expired|filled|inactive)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.status ?? '')) ? false
+            : /^(closed|expired|filled|inactive|closed_or_expired)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.status ?? '')) ? false
               : /^(open|active|published|accepting applications)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.status ?? '')) ? true
                 : undefined,
     matchScore: score,
