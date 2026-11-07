@@ -4,29 +4,29 @@ A NestJS service for global job discovery and application orchestration. It conn
 
 This is a separate worker service. Keep your existing Next.js frontend and Spring Boot API. The worker exposes internal endpoints protected by `x-agent-api-key` and can post job/application events back to the backend.
 
-## Live source coverage and integration boundaries
+## Live job discovery
 
-The default runtime configuration enables seven live public job sources: Jobicy, Remote OK, Arbeitnow, Working Nomads, Himalayas, Remotive and We Work Remotely. These feeds/APIs are filtered by role family and location eligibility.
+The default runtime configuration in this branch enables exactly one job-search source: Nvoid's own local `public-web-crawler` MCP. It does not depend on third-party job-data APIs, aggregator feeds, paid scraping actors, Serper, Adzuna, Jooble, JobSpy, or separate job-board MCP credentials.
 
-### Search-engine discovery and public-page crawling
+### Discover and crawl real public job pages
 
-The optional **Serper Google Search and Public Opportunity Crawler** expands one candidate search into Google-style dorks for role variants, city aliases, job boards, ATS platforms, company career pages, public-sector recruitment and relevant tender/procurement notices. It searches public indexed URLs across known and previously unknown domains, fetches a bounded number of public pages, extracts schema.org `JobPosting` JSON-LD where available, classifies non-job opportunities separately, and applies role/location relevance checks. It does not log into sites or bypass CAPTCHA/access controls.
+For each job-title and location request, the crawler expands a bounded set of relevant title/skill/location queries, searches ordinary public HTML result pages, follows result URLs to the original public job pages, and also discovers individual postings linked from employer career pages and structured `schema.org/JobPosting` data. Search-page results are URL-discovery hints only; they are never treated as extracted job records.
 
-Enable web discovery with `SERPER_API_KEY` in the worker `.env`; the source auto-enables on restart when the key is present. The crawler searches up to 48 query variants and 96 paginated requests, fetches up to 350 public result pages, and discovers Greenhouse, Lever and Ashby company-board slugs from indexed job URLs, career-page links and embedded iframe URLs. It then queries the corresponding public ATS posting endpoints directly (up to 20 discovered boards concurrently), retrieves published vacancies, and filters each result by role and location. Explicit `GREENHOUSE_BOARDS`, `LEVER_SITES` and `ASHBY_BOARDS` connector lists remain available for organisations whose boards are known in advance. These requests consume Serper credits. The result target is up to 1,000 records, not a guarantee: indexed coverage, source accessibility and relevance filtering determine the actual count. The search report includes indexed URLs, fetched pages, structured postings, discovered and fetched ATS boards, vacancies retrieved from ATS endpoints, opportunity categories and counts rejected by URL, role or location. When an LLM is configured, it may add a small set of same-role title variants for the web-search layer; every connected MCP job-search tool is still executed independently, so the LLM cannot silently omit a connected source. The LLM does not create or fabricate job records.
+The crawler reads accessible job pages directly, using regular HTTP first and optional Playwright rendering when a page requires browser-side rendering. It searches popular job destinations such as LinkedIn Jobs, Naukri, Indeed, Foundit, Apna, Glassdoor, Wellfound, Cutshort, Instahyre, Hirist, IIMJobs, Shine and public employer/ATS career pages hosted by Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable and other providers. This list guides public web searches; it is not a set of board API integrations and does not guarantee that every site's pages can be read.
 
-Exact city eligibility depends on indexed snippets and job-page metadata. Remote pages without location eligibility evidence are not considered eligible for a specific city.
+Each result is based on the fetched page. Nvoid extracts job title, employer, actual listed location or evidenced remote eligibility, description, salary, experience, employment type, published date, expiry date and an application link when those values are present. Missing details remain unknown; search snippets are not used to fabricate salary, experience, company or location. A successful HTTP fetch does not prove that an employer is still accepting applications, so application availability stays `unverified` unless the page itself provides reliable closed/expired evidence.
 
-### Optional popular job-board connectors
+Every discovered URL receives a diagnostic record with the original URL, search query and discovery source, HTTP status, crawl status, extraction method, fields extracted, fields not found, rejection/failure reason and duration. The aggregate report includes search-page failures, URLs discovered, pages crawled, matched jobs and counts for blocked, failed, irrelevant and expired pages.
 
-The worker also includes credentialed adapters for:
+The search engines are used only as ordinary public-web HTML discovery pages, not as job-data APIs. Those sites and job destinations may throttle or block automated access. Nvoid honours robots rules, applies per-host throttling, and does not bypass login walls, CAPTCHA, paywalls or other access controls. Results depend on the publicly discoverable pages and their access rules; a configured page/result limit is a ceiling, not a promise of a fixed number of jobs.
 
-- **Naukri, LinkedIn Jobs, Indeed, Glassdoor** — through the third-party Apify actor `openclawai/job-board-scraper`.
-- **Apna** — through the third-party Apify actor `automation-lab/apna-india-job-listings-scraper`.
-- **Adzuna** and **Jooble** — via their respective search APIs when account credentials are configured.
+### Optional local model
 
-These sources automatically enable after the relevant credentials are present in the worker's server-side `.env` and the process restarts. The Apify actors are third-party services, not official APIs for those boards, and may charge per job returned plus platform/proxy usage. They return public listings, not credentials, user profiles, or successful applications. Configure small result limits and respect applicable provider/site terms. Direct Naukri, Indeed, LinkedIn, Glassdoor and Apna MCP slots auto-enable when their matching `*_MCP_URL` and `*_MCP_TOKEN` values are present. The registry discovers a suitable search tool from the connected MCP tool catalogue and infers common query/location/limit arguments from its input schema. If a connector uses non-standard required arguments, configure its `jobSearch.arguments` explicitly.
+Job discovery, page crawling and extraction work without an LLM. An OpenAI-compatible model can optionally expand title variants or help rank already extracted jobs. For a no-hosted-provider setup, leave the LLM endpoint unset or point it to a model hosted on your own infrastructure. A model never creates job records or fills in details the source page does not contain.
 
-The synthetic demo MCP source is disabled in `config/mcp-servers.json` and isolated in `config/mcp-servers.test.json` for CI. MCP servers connected in ChatGPT or another desktop host are not automatically available to this worker; configure their actual MCP endpoint and credentials here.
+### Separate research and application workflows
+
+The general-purpose MCP research and application-automation modules are separate capabilities. They are not part of the default candidate job-search path. The active `config/mcp-servers.json` contains only the Nvoid public-web crawler. Do not add job-board feeds, third-party scraping services or job provider APIs to this configuration when using crawler-only discovery.
 
 ## General-purpose live MCP research
 
@@ -36,7 +36,7 @@ Nvoid also exposes a separate natural-language research workflow. It is not rest
 - `POST /api/research/run` accepts a research question, optional connected server IDs, a maximum record count (1–1,000), and a maximum tool-call count (1–40).
 - When `LLM_API_KEY` and `LLM_MODEL` are configured, the query planner selects relevant tools across connected MCP servers and prepares arguments against each tool's published JSON input schema. Calls are checked again against the connected tool catalog and schema before execution.
 - Without an LLM, Nvoid uses a schema-aware query/limit/location mapper and read-operation discovery as a fallback. It refuses to invent unknown required values such as account IDs or credentials.
-- The public-web search connector expands plain-language queries into deterministic Google dorks (exact phrase, `intitle:`, `inurl:`, `filetype:pdf`, and job-specific `site:linkedin.com/jobs` / `site:naukri.com` variants), unless the user already supplied explicit dork operators. Pagination is distributed across variants so the earliest query does not consume the entire request budget. With an LLM enabled, the planner can add further query variants.
+- The default candidate job-search crawler is not exposed as a general-purpose research connector. A research workflow can execute only the explicitly configured read-only MCP tools shown in its connected tool catalog.
 - Selected tools execute concurrently with a bounded worker pool. Actual MCP responses are parsed, normalized, deduplicated, capped, and returned with per-tool status, duration, result counts, connector coverage, warnings, and source attribution.
 - The research route never automatically invokes tools identified as mutating or destructive. MCP tool annotations are honored, and mutation-style tool names are denied even when a server incorrectly marks them read-only. This is a safety default, not a substitute for reviewing the permissions granted to each MCP endpoint.
 
@@ -63,7 +63,7 @@ The response contains the exact query, planner mode, actual tool calls and their
 - Per-URL crawl diagnostics with HTTP status, extraction method, fields found/missing, rejection reason, and source-page URL.
 - Optional MCP client registry for separate, explicitly configured research or workflow tools.
 - Normalized job records, deterministic matching, cross-source deduplication, and optional LLM-based reranking.
-- One-call run workflow: search across MCPs, rank results, then enqueue the eligible top jobs.
+- One-call run workflow: discover and crawl public job pages, rank extracted results, then enqueue eligible jobs.
 - BullMQ queue backed by Redis, concurrency controls, retained task results, and deterministic IDs to reduce duplicate submissions per user.
 - Playwright career-site workflow with form-field mapping, optional resume upload from a mounted private directory, screenshot artifacts, and CAPTCHA/login/assessment handoff.
 - Optional authorized MCP application tools.
@@ -81,7 +81,7 @@ The response contains the exact query, planner mode, actual tool calls and their
 
 ## Local development
 
-Use Node.js 22+, Redis 7+, and Chromium for browser workflows. The default config enables the seven public feed sources above. The search-engine crawler auto-enables when `SERPER_API_KEY` is present. Optional Adzuna, Jooble, and Apify sources activate automatically when their credentials are present. Do not set `MCP_SERVERS_CONFIG` to the CI-only test config when you expect live results. Keep `AUTO_SUBMIT_ENABLED=false` while testing.
+Use Node.js 22+, Redis 7+, and Chromium for browser workflows. The default config enables only the local Nvoid public-web crawler. It requires no job-board credentials or search API key. Do not set `MCP_SERVERS_CONFIG` to the CI-only test config when you expect live results. Keep `AUTO_SUBMIT_ENABLED=false` while testing.
 
 Create `.env` only if it does not already exist, then set a private `AGENT_API_KEY`:
 
@@ -134,7 +134,7 @@ To exercise the review-only queue workflow as well:
 npm run smoke:test -- --workflow
 ```
 
-This mode queues only eligible jobs from the selected sources with `autoSubmit: false`, then prints recent task states. A queued task is not proof that an application was submitted. Public aggregators that only supply a listing URL are not treated as direct application forms.
+This mode queues only eligible jobs returned by the active Nvoid public-web crawler with `autoSubmit: false`, then prints recent task states. A queued task is not proof that an application was submitted. Public aggregators that only supply a listing URL are not treated as direct application forms.
 
 ### Tune autonomous public-web crawling
 
