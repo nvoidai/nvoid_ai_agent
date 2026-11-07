@@ -1,3 +1,4 @@
+const { spawnSync } = require('node:child_process');
 const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
   buildSearchQueries: (profile: Record<string, unknown>) => string[];
   matchesRole: (title: string, description: string, requested: string) => boolean;
@@ -11,6 +12,31 @@ const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
 };
 
 describe('Nvoid autonomous public web crawler', () => {
+  it('starts over stdio and advertises the public job search MCP tool', () => {
+    const messages = [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'nvoid-test', version: '1.0.0' } },
+      },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    ];
+    const processResult = spawnSync(process.execPath, ['scripts/public-web-crawler-mcp-server.cjs'], {
+      input: messages.map((message) => JSON.stringify(message)).join('\n') + '\n',
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+
+    expect(processResult.status).toBe(0);
+    const responses = processResult.stdout.trim().split('\n').map((line: string) => JSON.parse(line));
+    expect(responses.find((response: Record<string, unknown>) => response.id === 1)?.result).toMatchObject({
+      serverInfo: { name: 'nvoid-public-web-crawler', version: '2.0.0' },
+    });
+    expect(responses.find((response: Record<string, unknown>) => response.id === 2)?.result.tools)
+      .toEqual(expect.arrayContaining([expect.objectContaining({ name: 'search_public_jobs' })]));
+  });
+
   it('expands public searches using the requested title, location and popular job destinations', () => {
     const queries = crawler.buildSearchQueries({
       query: 'Java Developer',
