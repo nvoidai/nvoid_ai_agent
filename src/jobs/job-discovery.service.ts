@@ -185,7 +185,9 @@ export class JobDiscoveryService {
         }
         const args = entry.configured
           ? resolveTemplate(entry.argumentsTemplate, { profile: effectiveProfile, limit: requestedLimit })
-          : inferArguments(entry.inputSchema, effectiveProfile, requestedLimit);
+          : entry.server.id === 'headcountlabs'
+            ? { filters: {} }
+            : inferArguments(entry.inputSchema, effectiveProfile, requestedLimit);
         if (!entry.configured && args === undefined) {
           return {
             serverId: entry.server.id,
