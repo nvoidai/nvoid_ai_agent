@@ -154,7 +154,7 @@ export class JobDiscoveryService {
     const servers = this.mcpRegistry.getJobSearchServers().filter((item) => serverIds === undefined || serverIds.includes(item.server.id));
     let titleVariants: string[] = [];
     const titlePlanningStartedAt = Date.now();
-    if (servers.some((entry) => entry.server.id === 'serper-search') && this.aiAgent.isEnabled()) {
+    if (servers.some((entry) => entry.server.id === 'public-web-crawler') && this.aiAgent.isEnabled()) {
       const variantCacheKey = JSON.stringify({
         jobTitle: effectiveProfile.jobTitle.trim().toLowerCase(),
         experienceYears: effectiveProfile.experienceYears ?? null,
@@ -245,7 +245,7 @@ export class JobDiscoveryService {
                     ...(effectiveProfile.remote === true ? { workplace: 'remote' } : {}),
                   }
                 : toolArgs;
-        const enhancedSourceArgs = entry.server.id === 'serper-search' && titleVariants.length > 0
+        const enhancedSourceArgs = entry.server.id === 'public-web-crawler' && titleVariants.length > 0
           ? { ...sourceArgs, titleVariants }
           : sourceArgs;
         const result = entry.server.id === 'jobicy'
