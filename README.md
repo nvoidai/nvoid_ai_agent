@@ -1,6 +1,6 @@
 # Job Agent Worker
 
-A NestJS service for global job discovery and application orchestration. It connects to configurable MCP servers, discovers job-search tools, normalizes and deduplicates results, optionally uses an LLM for job fit scoring and cover-letter drafting, and processes application work through a distributed BullMQ queue. Browser workflows use Playwright.
+A NestJS service for global job discovery and application orchestration. It runs Nvoid's own public-web crawler, extracts and ranks real public job postings locally, and processes reviewable application work through a distributed BullMQ queue. Browser workflows use Playwright.
 
 This is a separate worker service. Keep your existing Next.js frontend and Spring Boot API. The worker exposes internal endpoints protected by `x-agent-api-key` and can post job/application events back to the backend.
 
@@ -26,36 +26,9 @@ Candidate job discovery, title expansion, page crawling, normalization, relevanc
 
 The optional LLM configuration is reserved for separate research and application-writing features; it is not required for finding or ranking jobs. Leave those settings empty when you do not want any hosted model calls.
 
-### Separate research and application workflows
+### Runtime connection boundary
 
-The general-purpose MCP research and application-automation modules are separate capabilities. They are not part of the default candidate job-search path. The active `config/mcp-servers.json` contains only the Nvoid public-web crawler. Do not add job-board feeds, third-party scraping services or job provider APIs to this configuration when using crawler-only discovery.
-
-## General-purpose live MCP research
-
-Nvoid also exposes a separate natural-language research workflow. It is not restricted to job listings or candidate profiles.
-
-- `GET /api/research/tools` returns the actual connected MCP servers and the tools that can safely be treated as read-only research operations, including published MCP read-only/destructive annotations where supplied.
-- `POST /api/research/run` accepts a research question, optional connected server IDs, a maximum record count (1–1,000), and a maximum tool-call count (1–40).
-- When `LLM_API_KEY` and `LLM_MODEL` are configured, the query planner selects relevant tools across connected MCP servers and prepares arguments against each tool's published JSON input schema. Calls are checked again against the connected tool catalog and schema before execution.
-- Without an LLM, Nvoid uses a schema-aware query/limit/location mapper and read-operation discovery as a fallback. It refuses to invent unknown required values such as account IDs or credentials.
-- The default candidate job-search crawler is not exposed as a general-purpose research connector. A research workflow can execute only the explicitly configured read-only MCP tools shown in its connected tool catalog.
-- Selected tools execute concurrently with a bounded worker pool. Actual MCP responses are parsed, normalized, deduplicated, capped, and returned with per-tool status, duration, result counts, connector coverage, warnings, and source attribution.
-- The research route never automatically invokes tools identified as mutating or destructive. MCP tool annotations are honored, and mutation-style tool names are denied even when a server incorrectly marks them read-only. This is a safety default, not a substitute for reviewing the permissions granted to each MCP endpoint.
-
-Example request:
-
-```json
-{
-  "query": "Find companies hiring machine-learning engineers in Bengaluru and return the source records",
-  "serverIds": ["my-company-data", "public-search"],
-  "maxRecords": 250,
-  "maxTools": 20
-}
-```
-
-The response contains the exact query, planner mode, actual tool calls and their success/failure states, result records with connector/tool provenance, and a dynamic report calculated from returned data. It does not claim that an unconnected source was searched or that a requested record count was achieved when providers returned fewer records.
-
-**Connector boundary:** MCP servers and OAuth connections inside ChatGPT or Claude are private to those host applications; they are not automatically exposed to a separate Nvoid process. To use the same platform from Nvoid, configure the actual MCP server endpoint and a Nvoid-authorized credential in `config/mcp-servers.json` and the worker's server-side environment. A connector that provides no endpoint or exportable authorization cannot be invoked by Nvoid.
+The worker loads only the repository-owned `config/mcp-servers.json` file. The configuration loader ignores `MCP_SERVERS_CONFIG`, accepts only the `public-web-crawler` ID and its fixed local Node.js stdio command, and rejects remote HTTP/SSE MCP endpoints or additional connectors. The MCP client is an internal process boundary for Nvoid's own crawler; it does not connect to a third-party job provider.
 
 ## Features
 
@@ -63,15 +36,13 @@ The response contains the exact query, planner mode, actual tool calls and their
 - Role and location query expansion, public job-page discovery, career-page link following, and bounded per-domain crawling.
 - Structured extraction from schema.org JobPosting markup, public HTML, and optional Playwright-rendered pages.
 - Per-URL crawl diagnostics with HTTP status, extraction method, fields found/missing, rejection reason, and source-page URL.
-- Optional MCP client registry for separate, explicitly configured research or workflow tools.
 - Normalized job records, deterministic matching, cross-source deduplication, and optional LLM-based reranking.
 - One-call run workflow: discover and crawl public job pages, rank extracted results, then enqueue eligible jobs.
 - BullMQ queue backed by Redis, concurrency controls, retained task results, and deterministic IDs to reduce duplicate submissions per user.
 - Playwright career-site workflow with form-field mapping, optional resume upload from a mounted private directory, screenshot artifacts, and CAPTCHA/login/assessment handoff.
-- Optional authorized MCP application tools.
 - Auto-submit off by default. Browser submission needs both an explicit task flag and an exact destination-domain allowlist.
 - Backend job import and application status callbacks with configurable paths.
-- Optional OpenAI-compatible chat-completions endpoint for fit reranking and cover letters. Without an LLM key, the worker uses deterministic scoring.
+- Optional local OpenAI-compatible model endpoint for cover-letter drafting. Job discovery and ranking never call a hosted model.
 - API key protection, URL safety checks, no password collection, no CAPTCHA bypass, and no automatic retry after potentially uncertain submission.
 
 ## Requirements
@@ -83,7 +54,7 @@ The response contains the exact query, planner mode, actual tool calls and their
 
 ## Local development
 
-Use Node.js 22+, Redis 7+, and Chromium for browser workflows. The default config enables only the local Nvoid public-web crawler. It requires no job-board credentials or search API key. Do not set `MCP_SERVERS_CONFIG` to the CI-only test config when you expect live results. Keep `AUTO_SUBMIT_ENABLED=false` while testing.
+Use Node.js 22+, Redis 7+, and Chromium for browser workflows. The default config enables only the local Nvoid public-web crawler. It requires no job-board credentials or search API key. Keep `AUTO_SUBMIT_ENABLED=false` while testing.
 
 Create `.env` only if it does not already exist, then set a private `AGENT_API_KEY`:
 
@@ -116,8 +87,6 @@ npm run smoke:test
 The smoke test uses the active worker configuration. The crawler reports search-engine pages that failed, job pages blocked by robots.txt, HTTP failures, irrelevant or expired listings, fields extracted, fields not published, and links to the original pages. It never fills missing salary, experience, company, or date values from guesses or search snippets.
 
 The discovery source is an ordinary public DuckDuckGo HTML results page, not a provider API. Nvoid checks the complete URL path and query against robots.txt before every request. Bing and Google search-result paths are excluded because their published robots rules disallow automated access. The search engine and job sites may still rate-limit or block automated access. Nvoid reports those outcomes; it does not bypass login walls, CAPTCHA, robots rules, or other access controls.
-
-Synthetic fixture data is available only when the worker is intentionally started with `MCP_SERVERS_CONFIG=./config/mcp-servers.test.json`.
 
 ### Docker quick start
 
@@ -171,91 +140,13 @@ npm run build
 
 The job-search configuration in this branch intentionally contains one local stdio MCP: `public-web-crawler`. It searches public web result pages and reads publicly accessible job pages on popular boards, employer career sites, and public ATS-hosted listings. No board-specific API credentials or scraper service tokens are required. Sites that disallow crawling, require authentication, or serve CAPTCHA pages are reported as unavailable rather than bypassed.
 
-The optional general-purpose research MCP subsystem is separate from candidate job discovery. Do not add third-party job feeds or job-board APIs to `config/mcp-servers.json` if the goal is to keep job discovery crawler-only.
+Remote MCP endpoints and additional MCP connectors are not accepted by this worker.
 
-## Configure MCP servers
+## Runtime connector policy
 
-Edit `config/mcp-servers.json`. Supported transports:
+The runtime configuration is fixed to one Nvoid-owned local crawler process. Do not add HTTP, SSE, job-board API or remote MCP entries. The loader ignores any legacy `MCP_SERVERS_CONFIG` environment variable and rejects any entry other than the fixed local crawler command.
 
-### Remote HTTP MCP
-
-```json
-{
-  "id": "my-job-source",
-  "name": "My Job Source",
-  "enabled": true,
-  "transport": "http",
-  "url": "https://your-mcp-host.example/mcp",
-  "headers": {
-    "Authorization": "Bearer ${MY_MCP_TOKEN}"
-  },
-  "jobSearch": {
-    "tool": "search_jobs",
-    "arguments": {
-      "query": { "$profile": "jobTitle" },
-      "location": { "$profile": "location" },
-      "limit": { "$context": "limit" }
-    }
-  }
-}
-```
-
-Put the real `MY_MCP_TOKEN` in `.env`. Do not commit `.env` or tokens. Restart the service after editing the config file.
-
-### Local stdio MCP
-
-```json
-{
-  "id": "local-jobs",
-  "name": "Local Job MCP",
-  "enabled": true,
-  "transport": "stdio",
-  "command": "node",
-  "args": ["/absolute/path/to/mcp-server.js"],
-  "env": {
-    "UPSTREAM_API_TOKEN": "${UPSTREAM_API_TOKEN}"
-  },
-  "jobSearch": {
-    "tool": "search_jobs",
-    "arguments": {
-      "query": { "$profile": "jobTitle" },
-      "location": { "$profile": "location" }
-    }
-  }
-}
-```
-
-Only configure stdio commands you trust: the worker will spawn the configured command as a child process. For isolation, it inherits only basic operating-system environment variables; secrets must be explicitly listed under that MCP server’s `env` section.
-
-### Legacy SSE MCP
-
-Set `"transport": "sse"`, `url` to the server's legacy SSE endpoint, and supply any required `headers`. Prefer Streamable HTTP for new integrations.
-
-### Argument mapping
-
-`jobSearch.arguments` maps the arguments expected by that connector's actual tool. Use these special objects:
-
-- `{ "$profile": "jobTitle" }` - value from the candidate profile.
-- `{ "$job": "sourceJobId" }` - value from the normalized job, mainly useful for application tools.
-- `{ "$context": "limit" }` - requested search result limit.
-- `"{{profile.skills}}"` - interpolated template value.
-
-For an application-capable MCP, configure `jobApplication` with that server's actual submit tool and argument mapping. Example only:
-
-```json
-"jobApplication": {
-  "tool": "submit_application",
-  "arguments": {
-    "jobId": { "$job": "sourceJobId" },
-    "resumeUrl": { "$profile": "resumeUrl" },
-    "email": { "$profile": "email" }
-  }
-}
-```
-
-Only configure `jobApplication` if the connector supports application submission and the user has authorized that action. The names above are illustrative; they are not assumed to exist on LinkedIn, Naukri, or any other platform.
-
-The worker first uses explicit `jobSearch` mapping. If it is not present, it attempts to identify a likely job-search tool from the tool name/description and map common argument names using the published input schema. For production, explicitly configure each connector. Automatic discovery cannot safely guess every vendor's argument semantics.
+The worker fetches public HTML pages from the web and original job/career pages directly. It does not use job-provider APIs, API credentials, paid scraping actors or external MCP job connectors.
 
 ## API endpoints
 
@@ -367,7 +258,7 @@ AUTO_SUBMIT_ENABLED=true
 ALLOWED_AUTO_APPLY_DOMAINS=careers.company-a.com,jobs.company-b.com,boards.greenhouse.io
 ```
 
-Only list domains where your integration and the user's authorization permit automation. A configured MCP `jobApplication` tool is treated as an explicitly configured API integration, but still requires global auto-submit and per-task opt-in. Platform terms and technical permissions still apply.
+Only list domains where browser automation and the user's authorization permit it. Platform terms and technical permissions still apply.
 
 Browser requests to local/private/reserved addresses are blocked to reduce server-side request forgery exposure. The worker does not solve CAPTCHA, bypass access controls, rotate IPs to evade restrictions, invent candidate qualifications, or submit passwords. Login-required pages, assessments, unsupported forms, and uncertain submission outcomes stop for manual action. Browser sessions are temporary; in review mode, a screenshot and original application URL are recorded, not a live remote browser session the user can continue interacting with.
 
@@ -377,7 +268,7 @@ For browser upload, `profile.resumePath` must refer to a file inside `RESUME_STO
 
 ## Optional AI features
 
-Optional: set the following to enable AI reranking and cover-letter drafting through any OpenAI-compatible endpoint. This is not used for job discovery and is not required to crawl or extract jobs. A local model endpoint can be used instead of a hosted model:
+Optional: set the following to enable cover-letter drafting through a local OpenAI-compatible model endpoint. The worker only enables model endpoints on localhost or a private network address. Hosted model endpoints are disabled:
 
 ```env
 LLM_API_BASE_URL=http://127.0.0.1:11434/v1
@@ -386,7 +277,7 @@ LLM_MODEL=your-available-model-id
 LLM_TIMEOUT_MS=30000
 ```
 
-The service sends only job/profile fields needed for matching and cover-letter creation, not the candidate's email or phone for scoring. Without `LLM_API_KEY` and `LLM_MODEL`, deterministic matching is used. AI scores are blended with deterministic scores; they do not override deterministic hard checks for known salary-range or employment-type conflicts before application execution.
+Job discovery and matching are always deterministic and local. When the local model is enabled, it is used only for optional cover-letter drafting; it is not sent candidate profile data to a hosted provider.
 
 ## Connect to your existing backend
 
@@ -405,7 +296,7 @@ The default paths are examples, not claims about your existing Spring Boot route
 ## Run with Docker Compose
 
 1. Copy `.env.example` to `.env` and set a long `AGENT_API_KEY`.
-2. Configure at least one real MCP server and its actual tools.
+2. Keep the built-in Nvoid public-web crawler as the only job discovery source.
 3. Create `private-resumes/` and `artifacts/` directories.
 4. Start it:
 
