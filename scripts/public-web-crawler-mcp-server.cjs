@@ -723,7 +723,7 @@ async function discover(profile, requestedLimit, depth) {
 }
 
 const toolDefinitions = [{
-  name: 'crawl_public_job_pages',
+  name: 'search_public_jobs',
   description: 'Discover job URLs from ordinary public search pages, then crawl and extract real public job postings for a job title and location. No third-party job-data APIs are used.',
   inputSchema: {
     type: 'object',
@@ -756,7 +756,7 @@ async function handle(message) {
   if (message.method === 'ping') return send(id, {});
   if (message.method === 'tools/list') return send(id, { tools: toolDefinitions });
   if (message.method === 'tools/call') {
-    if (message.params?.name !== 'crawl_public_job_pages') return sendError(id, -32602, 'Unknown tool.');
+    if (message.params?.name !== 'search_public_jobs') return sendError(id, -32602, 'Unknown tool.');
     try {
       const args = message.params.arguments || {};
       const query = String(args.query || args.jobTitle || '').trim();
