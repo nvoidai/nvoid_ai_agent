@@ -116,7 +116,7 @@ export function normalizeJob(rawValue: unknown, source: string, profile: JobProf
     salaryMax,
     salaryCurrency,
     postedAt: getString(raw, POSTED_KEYS),
-    experience: getString(raw, ['experience', 'experienceLevel', 'experience_level', 'jobLevel', 'job_level', 'yearsExperience', 'years_of_experience', 'experienceRange', 'experience_range', 'experience_level', 'seniorityLevel', 'seniority_level']),
+    experience: getString(raw, ['experience', 'experienceLevel', 'experience_level', 'jobLevel', 'job_level', 'yearsExperience', 'years_of_experience', 'experienceRange', 'experience_range', 'experience_level', 'seniorityLevel', 'seniority_level', 'seniority', 'years_min', 'years_max', 'experience_min_years', 'experience_max_years']),
     noticePeriod: getString(raw, ['noticePeriod', 'notice_period', 'notice', 'servingNoticePeriod', 'serving_notice_period']),
     availabilityStatus: getString(raw, ['availabilityStatus', 'availability_status', 'jobStatus', 'job_status', 'postingStatus', 'posting_status', 'status']),
     isOpen: typeof raw.isOpen === 'boolean' ? raw.isOpen
@@ -125,7 +125,7 @@ export function normalizeJob(rawValue: unknown, source: string, profile: JobProf
         : typeof raw.closed === 'boolean' ? !raw.closed
           : typeof raw.expired === 'boolean' ? !raw.expired
             : /^(closed|expired|filled|inactive|closed_or_expired)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.posting_status ?? raw.status ?? '')) ? false
-              : /^(open|active|published|accepting applications)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.status ?? '')) ? true
+              : /^(open|active|published|accepting applications)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.posting_status ?? raw.status ?? '')) ? true
                 : undefined,
     matchScore: score,
     matchReasons: reasons,
