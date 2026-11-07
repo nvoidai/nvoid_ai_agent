@@ -26,6 +26,13 @@ describe('Nvoid autonomous public web crawler', () => {
     expect(queries.some((query) => query.includes('site:jobs.ashbyhq.com'))).toBe(true);
   });
 
+  it('does not invent software-developer title variants for non-software engineering roles', () => {
+    const queries = crawler.buildSearchQueries({ query: 'Data Engineer', location: 'Bengaluru, India' });
+
+    expect(queries.some((query) => query.includes('"Data Engineer"'))).toBe(true);
+    expect(queries.some((query) => query.includes('"Data Developer"'))).toBe(false);
+  });
+
   it('keeps occupation matching separate from unrelated developer roles', () => {
     expect(crawler.matchesRole('Senior Java Developer', 'Spring Boot microservices', 'Java Developer')).toBe(true);
     expect(crawler.matchesRole('Python Developer', 'Django and Flask', 'Java Developer')).toBe(false);
