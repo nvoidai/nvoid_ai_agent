@@ -863,7 +863,9 @@ async function searchEngine(engine, query, page) {
     rendered,
     htmlBytes: Buffer.byteLength(html, 'utf8'),
     resultCount: results.length,
-    pageTitle: extractMeta(html, 'title')
+    resultSample: results.slice(0, 5).map((item) => ({ title: item.title, url: item.url })),
+    pageTitle: parsePage(html, response.finalUrl).title || extractMeta(html, 'title'),
+    responsePreview: clean(html).slice(0, 500)
   };
 }
 
@@ -906,7 +908,9 @@ async function discover(profile, requestedLimit, depth) {
       rendered: Boolean(result.rendered),
       htmlBytes: result.htmlBytes,
       resultCount: result.resultCount ?? result.results.length,
+      resultSample: result.resultSample || [],
       pageTitle: result.pageTitle || undefined,
+      responsePreview: result.responsePreview || undefined,
       resultSamples: result.results.slice(0, 5).map((item) => ({
         title: item.title,
         url: item.url,
