@@ -57,7 +57,7 @@ try {
     throw new Error('No public search-result HTML page could be read. Search failures: ' + (report.searchRequestsFailed ?? 'unknown') + '. Failure details: ' + JSON.stringify(report.searchFailureDetails ?? []).slice(0, 6000));
   }
   if (report.crawlPagesAttempted < 1) {
-    throw new Error('The search page returned no candidate job pages to crawl. Raw results: ' + (report.rawSearchResults ?? 0));
+    throw new Error('The search page returned no candidate job pages to crawl. Raw results: ' + (report.rawSearchResults ?? 0) + '. Search-page diagnostics: ' + JSON.stringify(report.searchPageDiagnostics ?? []).slice(0, 8000));
   }
 
   const jobs = Array.isArray(result.jobs) ? result.jobs : [];
