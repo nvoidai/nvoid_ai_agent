@@ -153,6 +153,36 @@ export class JobDiscoveryService {
     const sourceSearchStartedAt = Date.now();
     const sourceResults: JobSourceResult[] = await Promise.all(servers.map(async (entry): Promise<JobSourceResult> => {
       try {
+        const requestedCountry = inferCountry(effectiveProfile);
+        if (entry.server.id === 'carejobs' && (
+          requestedCountry !== 'United States'
+          || !/(health|nurs|physician|medical|clinical|pharmacy|therap|radiolog|patient|caregiver|dental|lab tech)/i.test(effectiveProfile.jobTitle)
+        )) {
+          return {
+            serverId: entry.server.id,
+            tool: entry.tool,
+            jobs: [],
+            skipReason: 'CareJobs.Now only covers US healthcare roles.',
+            fetchedCount: 0,
+            normalizedCount: 0,
+            roleMatchedCount: 0,
+            locationMatchedCount: 0,
+            connectionStatus: 'skipped',
+          };
+        }
+        if (entry.server.id === 'headcountlabs' && requestedCountry && requestedCountry !== 'United States') {
+          return {
+            serverId: entry.server.id,
+            tool: entry.tool,
+            jobs: [],
+            skipReason: 'Headcount Labs public job coverage is currently US-focused.',
+            fetchedCount: 0,
+            normalizedCount: 0,
+            roleMatchedCount: 0,
+            locationMatchedCount: 0,
+            connectionStatus: 'skipped',
+          };
+        }
         const args = entry.configured
           ? resolveTemplate(entry.argumentsTemplate, { profile: effectiveProfile, limit: requestedLimit })
           : inferArguments(entry.inputSchema, effectiveProfile, requestedLimit);
@@ -174,7 +204,9 @@ export class JobDiscoveryService {
           ? {
               ...(args ?? {}),
               geo: resolveJobicyGeo(effectiveProfile),
-              limit: Math.min(200, requestedLimit),
+              ...(entry.tool.name === 'get_jobs'
+                ? { count: Math.min(200, requestedLimit), tag: effectiveProfile.jobTitle }
+                : { limit: Math.min(200, requestedLimit) }),
             }
           : args ?? {};
         const inferredCountry = inferCountry(effectiveProfile);
@@ -195,6 +227,7 @@ export class JobDiscoveryService {
               ? {
                   ...(toolArgs ?? {}),
                   ...(inferredCountry ? { country: inferredCountry } : {}),
+                  ...(effectiveProfile.location && /^(worldwide|global|anywhere|remote|all countries|all locations)$/i.test(effectiveProfile.location.trim()) ? { worldwide: true } : {}),
                   page: 1,
                 }
               : entry.server.id === 'aidevboard'
@@ -202,7 +235,19 @@ export class JobDiscoveryService {
                     ...(toolArgs ?? {}),
                     ...(effectiveProfile.remote === true ? { workplace: 'remote' } : {}),
                   }
-                : toolArgs;
+                : entry.server.id === 'headcountlabs'
+                  ? {
+                      ...(toolArgs ?? {}),
+                      filters: {
+                        title: effectiveProfile.jobTitle,
+                        ...(requestedCountry === 'United States' ? { country: 'US' } : {}),
+                        ...(effectiveProfile.location?.includes(',') ? { city: effectiveProfile.location.split(',')[0].trim() } : {}),
+                        ...(effectiveProfile.remote === true ? { work_arrangement: 'remote' } : {}),
+                        active: true,
+                      },
+                      limit: Math.min(50, requestedLimit),
+                    }
+                  : toolArgs;
         const enhancedSourceArgs = entry.server.id === 'public-web-crawler' && titleVariants.length > 0
           ? { ...sourceArgs, titleVariants }
           : sourceArgs;
@@ -897,6 +942,8 @@ export function inferArguments(schemaValue: unknown, profile: JobProfile, limit:
       else value = country ?? (countries.length === 1 ? profile.countries?.[0] ?? country : undefined);
     } else if (/^(skills|skill|technologies|techstack)$/.test(compact)) {
       value = metadata.type === 'array' ? profile.skills : profile.skills?.join(', ');
+    } else if (/^(tag|tags)$/.test(compact)) {
+      value = metadata.type === 'array' ? [profile.jobTitle, ...(profile.skills ?? [])] : profile.jobTitle;
     } else if (/^(experience|experienceyears|minexperience|yearsofexperience|experiencelevel)$/.test(compact)) {
       value = profile.experienceYears;
     } else if (/^(salarymin|minsalary|minimumsalary|salaryfrom)$/.test(compact)) {
@@ -907,6 +954,12 @@ export function inferArguments(schemaValue: unknown, profile: JobProfile, limit:
       value = profile.salaryCurrency;
     } else if (/^(remote|remoteonly|isremote)$/.test(compact)) {
       value = metadata.type === 'boolean' ? profile.remote : profile.remote ? 'Remote' : undefined;
+    } else if (compact === 'worldwide') {
+      value = metadata.type === 'boolean' ? /^(worldwide|global|anywhere|remote|all countries|all locations)$/i.test(profile.location ?? '') : undefined;
+    } else if (compact === 'excludeworldwide') {
+      value = metadata.type === 'boolean' ? false : undefined;
+    } else if (/^(remotetype|remote_type)$/.test(compact)) {
+      value = profile.remote ? 'fully_remote' : undefined;
     } else if (/^(workplace|workplacetype)$/.test(compact)) {
       value = profile.remote ? 'Remote' : undefined;
     } else if (/^(jobtype|employmenttype|employmenttypes|scheduletype)$/.test(compact)) {
