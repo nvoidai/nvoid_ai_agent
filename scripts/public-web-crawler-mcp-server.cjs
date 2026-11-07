@@ -632,7 +632,6 @@ function parsePage(html, url) {
 }
 
 async function renderPage(url) {
-  if (process.env.NVOID_WEB_RENDER_FALLBACK === 'false') return undefined;
   try {
     const { chromium } = require('playwright');
     if (!browserPromise) browserPromise = chromium.launch({ headless: true, args: ['--no-sandbox','--disable-dev-shm-usage'] });
@@ -837,7 +836,7 @@ async function searchEngine(engine, query, page) {
   let html = response.html;
   let results = parseSearchHtml(html, response.finalUrl, query);
   let rendered = false;
-  if (!results.length && process.env.NVOID_WEB_RENDER_FALLBACK !== 'false') {
+  if (!results.length) {
     const renderedHtml = await renderPage(response.finalUrl);
     if (renderedHtml) {
       const renderedResults = parseSearchHtml(renderedHtml, response.finalUrl, query);
