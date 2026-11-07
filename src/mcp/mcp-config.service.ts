@@ -36,28 +36,7 @@ export class McpConfigService {
     }
 
     const resolved = servers.map((server) => this.resolveEnvironment(server));
-    this.servers = resolved.map((server) => {
-      if (server.enabled) return server;
-      const has = (...names: string[]) => names.every((name) => {
-        const value = process.env[name];
-        return Boolean(value?.trim() && !value.includes(String.fromCharCode(36) + '{'));
-      });
-      const canEnable =
-        server.id === 'serper-search' && has('SERPER_API_KEY') ||
-        server.id === 'serper-research' && has('SERPER_API_KEY') ||
-        server.id === 'naukri' && has('NAUKRI_MCP_URL', 'NAUKRI_MCP_TOKEN') ||
-        server.id === 'indeed' && has('INDEED_MCP_URL', 'INDEED_MCP_TOKEN') ||
-        server.id === 'linkedin' && has('LINKEDIN_MCP_URL', 'LINKEDIN_MCP_TOKEN') ||
-        server.id === 'glassdoor' && has('GLASSDOOR_MCP_URL', 'GLASSDOOR_MCP_TOKEN') ||
-        server.id === 'apna' && has('APNA_MCP_URL', 'APNA_MCP_TOKEN') ||
-        server.id === 'greenhouse' && has('GREENHOUSE_BOARDS') ||
-        server.id === 'lever' && has('LEVER_SITES') ||
-        server.id === 'ashby' && has('ASHBY_BOARDS') ||
-        (server.id === 'apify-boards' || server.id === 'apify-apna') && has('APIFY_API_TOKEN') ||
-        server.id === 'adzuna' && has('ADZUNA_APP_ID', 'ADZUNA_APP_KEY') ||
-        server.id === 'jooble' && has('JOOBLE_API_KEY');
-      return canEnable ? { ...server, enabled: true } : server;
-    });
+    this.servers = resolved;
     return this.servers;
   }
 
