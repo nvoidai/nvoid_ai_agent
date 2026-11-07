@@ -70,5 +70,5 @@ jobs:
           done
           cat /tmp/nvoid-agent-health.json
           curl --silent --show-error --fail http://127.0.0.1:3101/api/jobs/sources -H "x-agent-api-key: $AGENT_API_KEY" > /tmp/nvoid-agent-sources.json
-          node -e 'const r=require("/tmp/nvoid-agent-sources.json"); if(!Array.isArray(r.sources) || r.sources.length!==1 || r.sources[0].id!=="public-web-crawler" || !r.sources[0].connected || !r.sources[0].jobSearchAvailable || r.sources[0].searchTool!=="search_public_jobs") { console.error(JSON.stringify(r)); process.exit(1); } console.log("Only Nvoid internal crawler is connected for job discovery")'
+          node -e 'const r=require("/tmp/nvoid-agent-sources.json"); const sources=Array.isArray(r.sources)?r.sources:[]; const searchable=sources.filter((source)=>source.enabled && source.connected && source.jobSearchAvailable); if(sources.length<7 || searchable.length<1 || !sources.some((source)=>source.id==="public-web-crawler" && source.jobSearchAvailable)) { console.error(JSON.stringify(r)); process.exit(1); } console.log(JSON.stringify({configuredSources:sources.length,connectedSearchSources:searchable.map((source)=>source.id)}));'
           AGENT_API_KEY="$AGENT_API_KEY" NVOID_AGENT_URL=http://127.0.0.1:3101 node scripts/live-crawler-smoke.mjs
