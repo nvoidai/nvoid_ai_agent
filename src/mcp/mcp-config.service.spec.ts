@@ -1,19 +1,28 @@
 import { McpConfigService } from './mcp-config.service';
 
-describe('McpConfigService direct MCP activation', () => {
-  it('auto-enables an authorized direct job-board endpoint and resolves its token', () => {
-    const keys = ['NAUKRI_MCP_URL', 'NAUKRI_MCP_TOKEN'] as const;
+describe('McpConfigService job discovery configuration', () => {
+  it('keeps the public-web crawler as the only job source even when provider API credentials are present', () => {
+    const keys = ['NAUKRI_MCP_URL', 'NAUKRI_MCP_TOKEN', 'SERPER_API_KEY', 'ADZUNA_APP_ID', 'ADZUNA_APP_KEY', 'JOOBLE_API_KEY'] as const;
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     process.env.NAUKRI_MCP_URL = 'https://mcp.example.test/naukri';
     process.env.NAUKRI_MCP_TOKEN = 'test-token';
+    process.env.SERPER_API_KEY = 'test-serper-key';
+    process.env.ADZUNA_APP_ID = 'test-adzuna-id';
+    process.env.ADZUNA_APP_KEY = 'test-adzuna-key';
+    process.env.JOOBLE_API_KEY = 'test-jooble-key';
 
     try {
       const service = new McpConfigService({ get: () => './config/mcp-servers.json' } as never);
-      const naukri = service.load().find((server) => server.id === 'naukri');
+      const servers = service.load();
 
-      expect(naukri?.enabled).toBe(true);
-      expect(naukri?.url).toBe('https://mcp.example.test/naukri');
-      expect(naukri?.headers?.Authorization).toBe('Bearer test-token');
+      expect(servers).toHaveLength(1);
+      expect(servers[0]).toMatchObject({
+        id: 'public-web-crawler',
+        enabled: true,
+        transport: 'stdio',
+        jobSearch: { tool: 'search_public_jobs' },
+      });
+      expect(servers.some((server) => ['naukri', 'indeed', 'linkedin', 'glassdoor', 'serper-search', 'adzuna', 'jooble'].includes(server.id))).toBe(false);
     } finally {
       for (const key of keys) {
         if (previous[key] === undefined) delete process.env[key];
