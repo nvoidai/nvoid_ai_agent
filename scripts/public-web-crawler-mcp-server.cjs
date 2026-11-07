@@ -408,8 +408,15 @@ function parseSearchHtml(html, engineUrl, query) {
 }
 
 const SEARCH_ENGINES = {
-  duckduckgo: (query, page) => 'https://duckduckgo.com/?q=' + encodeURIComponent(query) + (page > 0 ? '&s=' + (page * 30) : '')
+  duckduckgo: (query, page) => 'https://duckduckgo.com/?q=' + encodeURIComponent(query) + '&t=h_&ia=web' + (page > 0 ? '&s=' + (page * 30) : '')
 };
+
+function resolveSearchEngines(configured) {
+  const requested = String(configured || '').split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => value in SEARCH_ENGINES);
+  return [...new Set(requested.length ? requested : ['duckduckgo'])];
+}
 
 function pathMatchesRule(path, rule) {
   if (!rule) return false;
@@ -863,8 +870,7 @@ async function searchEngine(engine, query, page) {
 async function discover(profile, requestedLimit, depth) {
   const started = Date.now();
   const queries = buildSearchQueries(profile);
-  const engines = String(process.env.NVOID_WEB_SEARCH_ENGINES || 'duckduckgo')
-    .split(',').map((value) => value.trim().toLowerCase()).filter((value) => value in SEARCH_ENGINES);
+  const engines = resolveSearchEngines(process.env.NVOID_WEB_SEARCH_ENGINES);
   const pagesPerQuery = depth === 'deep' ? envInt('NVOID_WEB_SEARCH_PAGES_PER_QUERY', 2, 1, 4) : 1;
   const tasks = [];
   for (let page = 0; page < pagesPerQuery; page += 1) for (const query of queries) for (const engine of engines) tasks.push({ query, engine, page });
@@ -1023,4 +1029,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { JOB_BOARD_SITES, SEARCH_ENGINES, buildSearchQueries, matchesRole, locationMatch, isPublicIp, safeUrl, isJobUrl, parseSearchHtml, parsePage, allowedByRobots, extractExperience };
+module.exports = { JOB_BOARD_SITES, SEARCH_ENGINES, resolveSearchEngines, buildSearchQueries, matchesRole, locationMatch, isPublicIp, safeUrl, isJobUrl, parseSearchHtml, parsePage, allowedByRobots, extractExperience };
