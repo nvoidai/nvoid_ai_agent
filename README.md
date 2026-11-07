@@ -325,13 +325,12 @@ The `limit` is the final distinct result count, capped by `MAX_SEARCH_RESULTS`. 
   "searchLimit": 100,
   "applyLimit": 50,
   "minMatchScore": 65,
-  "serverIds": ["naukri", "linkedin"],
   "autoSubmit": false,
   "syncToBackend": true
 }
 ```
 
-This searches all chosen MCPs in parallel, normalizes and deduplicates results, optionally reranks jobs with the LLM, selects jobs at or above `minMatchScore`, and queues up to `applyLimit` eligible jobs. Set `autoSubmit: true` only when you deliberately want submission attempts. `AUTO_SUBMIT_ENABLED=true` is also required.
+This uses the configured Nvoid public-web crawler to discover and read job pages, normalizes and deduplicates the extracted listings, optionally reranks jobs with the LLM, selects jobs at or above `minMatchScore`, and queues up to `applyLimit` eligible jobs. Set `autoSubmit: true` only when you deliberately want submission attempts. `AUTO_SUBMIT_ENABLED=true` is also required.
 
 ### Queue applications separately
 
