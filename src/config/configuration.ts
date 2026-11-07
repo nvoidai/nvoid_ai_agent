@@ -4,7 +4,7 @@ export default () => ({
   mcpServersConfig: process.env.MCP_SERVERS_CONFIG ?? './config/mcp-servers.json',
   mcpConnectTimeoutMs: Number.parseInt(process.env.MCP_CONNECT_TIMEOUT_MS ?? '15000', 10),
   mcpCallTimeoutMs: Number.parseInt(process.env.MCP_CALL_TIMEOUT_MS ?? '210000', 10),
-  jobSearchSourceTimeoutMs: Math.max(10000, Math.min(300000, Number.parseInt(process.env.JOB_SEARCH_SOURCE_TIMEOUT_MS ?? '270000', 10))),
+  jobSearchSourceTimeoutMs: Math.max(10000, Math.min(300000, Number.parseInt(process.env.JOB_SEARCH_SOURCE_TIMEOUT_MS ?? '300000', 10))),
   jobDetailTimeoutMs: Math.max(1000, Math.min(30000, Number.parseInt(process.env.JOB_DETAIL_TIMEOUT_MS ?? '8000', 10))),
   jobSearchAiTimeoutMs: Math.max(1000, Math.min(15000, Number.parseInt(process.env.JOB_SEARCH_AI_TIMEOUT_MS ?? '5000', 10))),
   redis: {
