@@ -165,6 +165,18 @@ describe('Nvoid autonomous public web crawler', () => {
     });
   });
 
+  it('parses DuckDuckGo organic result links from its rendered root search page', () => {
+    const html = '<html><body><div class="results"><div class="result results_links"><h2><a rel="nofollow" href="https://careers.acme.example/jobs/java-engineer" class="result__a">Java Engineer - Acme</a></h2><a class="result__snippet">Java role based in Bengaluru with Spring Boot experience.</a></div></div></body></html>';
+    const results = crawler.parseSearchHtml(html, 'https://duckduckgo.com/?q=Java+Developer', 'Java Developer Bengaluru');
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      url: 'https://careers.acme.example/jobs/java-engineer',
+      title: 'Java Engineer - Acme',
+      query: 'Java Developer Bengaluru'
+    });
+  });
+
   it('resolves Bing public search redirect links to original job pages', () => {
     const target = 'https://careers.acme.example/jobs/java-developer';
     const encoded = Buffer.from(target).toString('base64url');
