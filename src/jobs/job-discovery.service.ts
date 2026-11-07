@@ -41,7 +41,7 @@ export interface SearchResult {
     connectedMcpServers: number;
     connectedSearchTools: number;
     executedSearchTools: number;
-    queryPlanner: 'llm-assisted' | 'deterministic';
+    queryPlanner: 'deterministic';
     llmTitleExpansionUsed: boolean;
     titleVariants: string[];
   };
@@ -376,8 +376,8 @@ export class JobDiscoveryService {
         connectedMcpServers: this.mcpRegistry.getConnectedServerIds().length,
         connectedSearchTools: servers.length,
         executedSearchTools: sourceResults.filter((entry) => entry.connectionStatus === 'searched').length,
-        queryPlanner: titleVariants.length > 0 ? 'llm-assisted' : 'deterministic',
-        llmTitleExpansionUsed: titleVariants.length > 0,
+        queryPlanner: 'deterministic',
+        llmTitleExpansionUsed: false,
         titleVariants,
       },
     };
