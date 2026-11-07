@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import type { JobProfile, NormalizedJob } from '../common/job.types';
 import { BackendSyncService } from '../common/backend-sync.service';
 import { resolveTemplate } from '../common/template-resolver';
-import { AiAgentService } from '../common/ai-agent.service';
 import { McpRegistryService } from '../mcp/mcp-registry.service';
 import { calculateMatchScore, normalizeJob, parseMcpJobResult, resolveRemoteOkApplicationUrl } from './job-normalizer';
 import { matchesJobLocation, matchesJobTitle } from './job-relevance';
@@ -110,13 +109,11 @@ export interface SearchSourceReport {
 export class JobDiscoveryService {
   private readonly logger = new Logger(JobDiscoveryService.name);
   private readonly jobicyCache = new Map<string, { expiresAt: number; result: unknown }>();
-  private readonly titleVariantCache = new Map<string, { expiresAt: number; variants: string[] }>();
 
   constructor(
     private readonly mcpRegistry: McpRegistryService,
     private readonly backendSync: BackendSyncService,
     private readonly configService: ConfigService,
-    private readonly aiAgent: AiAgentService,
   ) {}
 
   getSearchSources() {
@@ -148,50 +145,11 @@ export class JobDiscoveryService {
     const maximum = this.configService.get<number>('maxSearchResults', 200);
     const sourceTimeoutMs = this.configService.get<number>('jobSearchSourceTimeoutMs', 30000);
     const detailTimeoutMs = this.configService.get<number>('jobDetailTimeoutMs', 8000);
-    const aiTimeoutMs = this.configService.get<number>('jobSearchAiTimeoutMs', 5000);
     const requestedLimit = Math.min(Math.max(1, limit), maximum);
     const effectiveProfile: JobProfile = { ...profile, location: profile.location?.trim() || (profile.countries ?? []).filter((country) => country.trim()).join(', ') || 'Worldwide' };
     const servers = this.mcpRegistry.getJobSearchServers().filter((item) => serverIds === undefined || serverIds.includes(item.server.id));
-    let titleVariants: string[] = [];
-    const titlePlanningStartedAt = Date.now();
-    if (servers.some((entry) => entry.server.id === 'public-web-crawler') && this.aiAgent.isEnabled()) {
-      const variantCacheKey = JSON.stringify({
-        jobTitle: effectiveProfile.jobTitle.trim().toLowerCase(),
-        experienceYears: effectiveProfile.experienceYears ?? null,
-        skills: [...(effectiveProfile.skills ?? [])].map((value) => value.toLowerCase()).sort(),
-        keywords: [...(effectiveProfile.keywords ?? [])].map((value) => value.toLowerCase()).sort(),
-      });
-      const cachedVariants = this.titleVariantCache.get(variantCacheKey);
-      if (cachedVariants && cachedVariants.expiresAt > Date.now()) {
-        titleVariants = cachedVariants.variants;
-      } else {
-        if (cachedVariants) this.titleVariantCache.delete(variantCacheKey);
-        try {
-          const descriptions = new Map(this.mcpRegistry.getToolCatalog().flatMap((server) => server.tools.map((tool) => [
-            server.serverId + ':' + tool.name,
-            tool.description ?? server.serverName,
-          ] as const)));
-          const proposed = await this.aiAgent.planJobSearchTitleVariants(effectiveProfile, servers.map((entry) => ({
-            serverId: entry.server.id,
-            toolName: entry.tool,
-            description: descriptions.get(entry.server.id + ':' + entry.tool),
-            inputSchema: entry.inputSchema,
-          })));
-          titleVariants = [...new Set(proposed.filter((variant) => (
-            variant.toLowerCase() !== effectiveProfile.jobTitle.toLowerCase()
-            && matchesJobTitle(variant, undefined, effectiveProfile.jobTitle, effectiveProfile.experienceYears)
-          )))].slice(0, 5);
-          this.titleVariantCache.set(variantCacheKey, { expiresAt: Date.now() + 86400000, variants: titleVariants });
-          if (this.titleVariantCache.size > 100) {
-            const oldest = this.titleVariantCache.keys().next().value;
-            if (oldest) this.titleVariantCache.delete(oldest);
-          }
-        } catch (error) {
-          this.logger.warn('LLM job-title expansion failed; deterministic source queries will be used: ' + (error instanceof Error ? error.message : String(error)));
-        }
-      }
-    }
-    const titlePlanningMs = Date.now() - titlePlanningStartedAt;
+    const titleVariants: string[] = [];
+    const titlePlanningMs = 0;
     const sourceSearchStartedAt = Date.now();
     const sourceResults: JobSourceResult[] = await Promise.all(servers.map(async (entry): Promise<JobSourceResult> => {
       try {
@@ -378,11 +336,8 @@ export class JobDiscoveryService {
     }
     const detailEnrichmentMs = Date.now() - detailEnrichmentStartedAt;
     const rankedWithDetails = initiallyRanked.map((job) => detailById.get(job.id) ?? job);
-    const aiCandidates = rankedWithDetails.slice(0, Math.min(30, rankedWithDetails.length));
-    const aiRerankingStartedAt = Date.now();
-    const AIranked = await this.aiAgent.rerankJobs(profile, aiCandidates, aiTimeoutMs);
-    const aiRerankingMs = Date.now() - aiRerankingStartedAt;
-    const jobs = [...AIranked, ...rankedWithDetails.slice(aiCandidates.length)].sort((a, b) => b.matchScore - a.matchScore).slice(0, requestedLimit);
+    const aiRerankingMs = 0;
+    const jobs = rankedWithDetails.slice(0, requestedLimit);
 
     let backendSync: { synced: boolean; reason?: string } = { synced: false, reason: 'Backend sync disabled for this search.' };
     if (syncToBackend) backendSync = await this.backendSync.syncJobs(profile.userId, profile, jobs);
