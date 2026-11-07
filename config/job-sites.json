@@ -1,0 +1,372 @@
+[
+  {
+    "country": "India",
+    "sites": [
+      {
+        "name": "Naukri",
+        "domain": "naukri.com"
+      },
+      {
+        "name": "Indeed India",
+        "domain": "indeed.co.in"
+      },
+      {
+        "name": "Foundit",
+        "domain": "foundit.in"
+      },
+      {
+        "name": "Apna",
+        "domain": "apna.co"
+      },
+      {
+        "name": "Shine",
+        "domain": "shine.com"
+      },
+      {
+        "name": "TimesJobs",
+        "domain": "timesjobs.com"
+      },
+      {
+        "name": "Monster India",
+        "domain": "monsterindia.com"
+      },
+      {
+        "name": "Hirist",
+        "domain": "hirist.com"
+      },
+      {
+        "name": "IIMJobs",
+        "domain": "iimjobs.com"
+      },
+      {
+        "name": "Instahyre",
+        "domain": "instahyre.com"
+      },
+      {
+        "name": "Cutshort",
+        "domain": "cutshort.io"
+      },
+      {
+        "name": "WorkIndia",
+        "domain": "workindia.in"
+      },
+      {
+        "name": "Internshala",
+        "domain": "internshala.com"
+      },
+      {
+        "name": "Freshersworld",
+        "domain": "freshersworld.com"
+      },
+      {
+        "name": "Unstop",
+        "domain": "unstop.com"
+      },
+      {
+        "name": "JobHai",
+        "domain": "jobhai.com"
+      },
+      {
+        "name": "HerKey",
+        "domain": "herkey.com"
+      }
+    ]
+  },
+  {
+    "country": "United States",
+    "sites": [
+      {
+        "name": "LinkedIn Jobs",
+        "domain": "linkedin.com"
+      },
+      {
+        "name": "Indeed US",
+        "domain": "indeed.com"
+      },
+      {
+        "name": "Glassdoor",
+        "domain": "glassdoor.com"
+      },
+      {
+        "name": "ZipRecruiter",
+        "domain": "ziprecruiter.com"
+      },
+      {
+        "name": "Dice",
+        "domain": "dice.com"
+      },
+      {
+        "name": "Built In",
+        "domain": "builtin.com"
+      },
+      {
+        "name": "CareerBuilder",
+        "domain": "careerbuilder.com"
+      },
+      {
+        "name": "SimplyHired",
+        "domain": "simplyhired.com"
+      },
+      {
+        "name": "USAJOBS",
+        "domain": "usajobs.gov"
+      },
+      {
+        "name": "Wellfound",
+        "domain": "wellfound.com"
+      }
+    ]
+  },
+  {
+    "country": "United Kingdom",
+    "sites": [
+      {
+        "name": "Reed",
+        "domain": "reed.co.uk"
+      },
+      {
+        "name": "Totaljobs",
+        "domain": "totaljobs.com"
+      },
+      {
+        "name": "CV-Library",
+        "domain": "cv-library.co.uk"
+      },
+      {
+        "name": "CWJobs",
+        "domain": "cwjobs.co.uk"
+      },
+      {
+        "name": "Jobsite",
+        "domain": "jobsite.co.uk"
+      },
+      {
+        "name": "Find a Job UK",
+        "domain": "findajob.dwp.gov.uk"
+      }
+    ]
+  },
+  {
+    "country": "Canada",
+    "sites": [
+      {
+        "name": "Job Bank Canada",
+        "domain": "jobbank.gc.ca"
+      },
+      {
+        "name": "Workopolis",
+        "domain": "workopolis.com"
+      },
+      {
+        "name": "Eluta",
+        "domain": "eluta.ca"
+      },
+      {
+        "name": "Jobs.ca",
+        "domain": "jobs.ca"
+      },
+      {
+        "name": "Monster Canada",
+        "domain": "monster.ca"
+      }
+    ]
+  },
+  {
+    "country": "Australia",
+    "sites": [
+      {
+        "name": "SEEK",
+        "domain": "seek.com.au"
+      },
+      {
+        "name": "CareerOne",
+        "domain": "careerone.com.au"
+      },
+      {
+        "name": "Workforce Australia",
+        "domain": "workforceaustralia.gov.au"
+      },
+      {
+        "name": "EthicalJobs",
+        "domain": "ethicaljobs.com.au"
+      },
+      {
+        "name": "Jora Australia",
+        "domain": "jora.com"
+      }
+    ]
+  },
+  {
+    "country": "Germany",
+    "sites": [
+      {
+        "name": "StepStone Germany",
+        "domain": "stepstone.de"
+      },
+      {
+        "name": "Federal Employment Agency",
+        "domain": "arbeitsagentur.de"
+      },
+      {
+        "name": "Stellenanzeigen",
+        "domain": "stellenanzeigen.de"
+      },
+      {
+        "name": "Jobware",
+        "domain": "jobware.de"
+      },
+      {
+        "name": "Jobs.de",
+        "domain": "jobs.de"
+      }
+    ]
+  },
+  {
+    "country": "Singapore",
+    "sites": [
+      {
+        "name": "MyCareersFuture",
+        "domain": "mycareersfuture.gov.sg"
+      },
+      {
+        "name": "JobsDB",
+        "domain": "jobsdb.com"
+      },
+      {
+        "name": "JobStreet Singapore",
+        "domain": "jobstreet.com.sg"
+      },
+      {
+        "name": "Foundit Singapore",
+        "domain": "foundit.sg"
+      }
+    ]
+  },
+  {
+    "country": "United Arab Emirates",
+    "sites": [
+      {
+        "name": "Bayt",
+        "domain": "bayt.com"
+      },
+      {
+        "name": "GulfTalent",
+        "domain": "gulftalent.com"
+      },
+      {
+        "name": "Naukri Gulf",
+        "domain": "naukrigulf.com"
+      },
+      {
+        "name": "Dubizzle Jobs",
+        "domain": "dubizzle.com"
+      }
+    ]
+  },
+  {
+    "country": "Pakistan",
+    "sites": [
+      {
+        "name": "Rozee",
+        "domain": "rozee.pk"
+      },
+      {
+        "name": "Mustakbil",
+        "domain": "mustakbil.com"
+      },
+      {
+        "name": "BrightSpyre",
+        "domain": "brightspyre.com"
+      },
+      {
+        "name": "Jobz.pk",
+        "domain": "jobz.pk"
+      }
+    ]
+  },
+  {
+    "country": "Global / Remote",
+    "sites": [
+      {
+        "name": "Remote OK",
+        "domain": "remoteok.com"
+      },
+      {
+        "name": "We Work Remotely",
+        "domain": "weworkremotely.com"
+      },
+      {
+        "name": "Remotive",
+        "domain": "remotive.com"
+      },
+      {
+        "name": "Himalayas",
+        "domain": "himalayas.app"
+      },
+      {
+        "name": "Jobicy",
+        "domain": "jobicy.com"
+      },
+      {
+        "name": "Arbeitnow",
+        "domain": "arbeitnow.com"
+      },
+      {
+        "name": "Working Nomads",
+        "domain": "workingnomads.com"
+      },
+      {
+        "name": "Talent.com",
+        "domain": "talent.com"
+      },
+      {
+        "name": "Jora Global",
+        "domain": "jora.com"
+      },
+      {
+        "name": "Lever ATS",
+        "domain": "lever.co"
+      },
+      {
+        "name": "Greenhouse ATS",
+        "domain": "greenhouse.io"
+      },
+      {
+        "name": "Ashby ATS",
+        "domain": "ashbyhq.com"
+      },
+      {
+        "name": "Workday Careers",
+        "domain": "myworkdayjobs.com"
+      },
+      {
+        "name": "SmartRecruiters",
+        "domain": "smartrecruiters.com"
+      },
+      {
+        "name": "Workable",
+        "domain": "workable.com"
+      },
+      {
+        "name": "Jobvite",
+        "domain": "jobvite.com"
+      },
+      {
+        "name": "iCIMS",
+        "domain": "icims.com"
+      },
+      {
+        "name": "Teamtailor",
+        "domain": "teamtailor.com"
+      },
+      {
+        "name": "Breezy HR",
+        "domain": "breezy.hr"
+      },
+      {
+        "name": "Recruitee",
+        "domain": "recruitee.com"
+      }
+    ]
+  }
+]
