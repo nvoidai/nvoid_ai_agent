@@ -419,16 +419,17 @@ function walkJobPosting(value, output, depth) {
 }
 
 function extractMeta(html, name) {
-  const escapePattern = (value) => value.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
-  const key = escapePattern(name);
-  const patterns = [
-    new RegExp('<meta\\b[^>]*(?:name|property)=["\\']' + key + '["\\'][^>]*content=["\\']([^"\\']*)["\\'][^>]*>', 'i'),
-    new RegExp('<meta\\b[^>]*content=["\\']([^"\\']*)["\\'][^>]*(?:name|property)=["\\']' + key + '["\\'][^>]*>', 'i')
-  ];
-  for (const pattern of patterns) { const match = String(html).match(pattern); if (match) return clean(match[1]); }
+  const expected = String(name || '').toLowerCase();
+  for (const match of String(html || '').matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = match[0];
+    const key = tag.match(/\b(?:name|property)\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    const value = tag.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
+    if (!key || !value) continue;
+    if (String(key[1] ?? key[2] ?? '').toLowerCase() !== expected) continue;
+    return clean(value[1] ?? value[2] ?? '');
+  }
   return '';
 }
-
 function collectLocation(value) {
   if (!value) return '';
   if (typeof value === 'string') return clean(value);
