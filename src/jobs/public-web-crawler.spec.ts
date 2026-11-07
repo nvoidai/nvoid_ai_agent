@@ -6,6 +6,7 @@ const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
   parseSearchHtml: (html: string, engineUrl: string, query: string) => Array<{ url: string; title: string; query: string }>;
   parsePage: (html: string, url: string) => { title: string; description: string; canonicalUrl: string; postings: Array<Record<string, unknown>> };
   allowedByRobots: (path: string, robots: { rules: Array<{ type: string; path: string }> }) => boolean;
+  locationMatch: (location: string, description: string, url: string, requested: string, remote: boolean) => boolean;
   extractExperience: (posting: Record<string, unknown>, text: string) => string;
 };
 
@@ -40,6 +41,13 @@ describe('Nvoid autonomous public web crawler', () => {
     expect(crawler.safeUrl('http://[::1]/')).toBeUndefined();
     expect(crawler.safeUrl('file:///etc/passwd')).toBeUndefined();
     expect(crawler.safeUrl('https://careers.example.com/jobs/1')?.hostname).toBe('careers.example.com');
+  });
+
+  it('requires location or explicit remote-eligibility evidence', () => {
+    expect(crawler.locationMatch('New York, United States', '', '', 'Bengaluru, India', false)).toBe(false);
+    expect(crawler.locationMatch('Remote · geographic eligibility not stated', 'Our office is in Bengaluru, India.', '', 'Bengaluru, India', true)).toBe(false);
+    expect(crawler.locationMatch('Remote · geographic eligibility not stated', 'This remote role is available to candidates in India.', '', 'Bengaluru, India', true)).toBe(true);
+    expect(crawler.locationMatch('Remote · worldwide', '', '', 'Bengaluru, India', true)).toBe(true);
   });
 
   it('extracts destination URLs from public search-page anchors', () => {
