@@ -260,7 +260,7 @@ function buildSearchQueries(profile) {
   }
   const skills = [...new Set([...(profile.skills || []), ...(profile.keywords || [])].map(String).map((item) => item.trim()).filter(Boolean))].slice(0, 5);
   if (skills.length) add('"' + role + '" ' + skills.join(' ') + ' ' + place + ' careers');
-  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 24, 4, 48));
+  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 40, 4, 64));
 }
 
 function decodeSearchUrl(raw, base) {
@@ -721,7 +721,7 @@ async function discover(profile, requestedLimit, depth) {
   const pagesPerQuery = depth === 'deep' ? envInt('NVOID_WEB_SEARCH_PAGES_PER_QUERY', 2, 1, 4) : 1;
   const tasks = [];
   for (let page = 0; page < pagesPerQuery; page += 1) for (const query of queries) for (const engine of engines) tasks.push({ query, engine, page });
-  const planned = tasks.slice(0, envInt('NVOID_WEB_SEARCH_MAX_REQUESTS', 144, 4, 240));
+  const planned = tasks.slice(0, envInt('NVOID_WEB_SEARCH_MAX_REQUESTS', 180, 4, 240));
   const searchResults = await concurrent(planned, envInt('NVOID_WEB_SEARCH_CONCURRENCY', 5, 1, 8),
     (task) => searchEngine(task.engine, task.query, task.page));
   const candidates = new Map();
