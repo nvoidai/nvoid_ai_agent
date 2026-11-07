@@ -287,7 +287,6 @@ function matchesOneLocation(job: NormalizedJob, target: string): boolean {
     return targetCountries.some((country) => jobCountries.includes(country));
   }
 
-  const targetRegions = regionsIn(target);
   const jobRegions = regionsIn(structured);
   if (targetRegions.length && jobRegions.length) {
     return targetRegions.some((region) => jobRegions.includes(region));
