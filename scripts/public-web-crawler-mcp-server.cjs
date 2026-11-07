@@ -877,6 +877,7 @@ async function discover(profile, requestedLimit, depth) {
   let fetchedSearchPages = 0;
   let rawResults = 0;
   const searchFailureDetails = [];
+  const searchPageDiagnostics = [];
   for (const result of searchResults) {
     if (!result || result.error) {
       failures += 1;
@@ -890,6 +891,15 @@ async function discover(profile, requestedLimit, depth) {
     }
     fetchedSearchPages += 1;
     rawResults += result.results.length;
+    searchPageDiagnostics.push({
+      engine: result.engine,
+      query: result.query,
+      status: result.status,
+      rendered: Boolean(result.rendered),
+      htmlBytes: result.htmlBytes,
+      resultCount: result.resultCount ?? result.results.length,
+      pageTitle: result.pageTitle || undefined
+    });
     for (const item of result.results) {
       if (!isJobUrl(item.url, item.title + ' ' + item.description)) continue;
       if (!matchesRole(item.title, item.description, profile.jobTitle)) continue;
@@ -937,6 +947,7 @@ async function discover(profile, requestedLimit, depth) {
       depth, queryCount: queries.length, jobBoardSitesTargeted: JOB_BOARD_SITES, searchEnginesUsed: engines,
       searchRequestsPlanned: planned.length, searchPagesFetched: fetchedSearchPages,
       searchRequestsFailed: failures, searchFailureDetails: searchFailureDetails.slice(0, 40),
+      searchPageDiagnostics: searchPageDiagnostics.slice(0, 20),
       rawSearchResults: rawResults, uniqueCandidateUrls: candidates.size + linked.size,
       crawlPagesAttempted: reports.length, crawlPagesMatched: outputJobs.length, crawlStatusCounts: statusCounts,
       matchedJobs: allJobs.length, returnedJobs: outputJobs.length, targetCount: requestedLimit,
