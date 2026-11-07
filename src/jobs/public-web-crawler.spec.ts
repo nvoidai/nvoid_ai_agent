@@ -1,0 +1,84 @@
+const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
+  buildSearchQueries: (profile: Record<string, unknown>) => string[];
+  matchesRole: (title: string, description: string, requested: string) => boolean;
+  safeUrl: (url: string, base?: string) => URL | undefined;
+  isJobUrl: (url: string, evidence?: string) => boolean;
+  parseSearchHtml: (html: string, engineUrl: string, query: string) => Array<{ url: string; title: string; query: string }>;
+  parsePage: (html: string, url: string) => { title: string; description: string; canonicalUrl: string; postings: Array<Record<string, unknown>> };
+  allowedByRobots: (path: string, robots: { rules: Array<{ type: string; path: string }> }) => boolean;
+  extractExperience: (posting: Record<string, unknown>, text: string) => string;
+};
+
+describe('Nvoid autonomous public web crawler', () => {
+  it('expands public searches using the requested title, location and popular job destinations', () => {
+    const queries = crawler.buildSearchQueries({
+      query: 'Java Developer',
+      location: 'Bengaluru, India',
+      skills: ['Java', 'Spring Boot']
+    });
+
+    expect(queries.some((query) => query.includes('"Java Developer"'))).toBe(true);
+    expect(queries.some((query) => query.includes('Bengaluru, India'))).toBe(true);
+    expect(queries.some((query) => query.includes('site:naukri.com'))).toBe(true);
+    expect(queries.some((query) => query.includes('site:linkedin.com/jobs'))).toBe(true);
+    expect(queries.some((query) => query.includes('site:boards.greenhouse.io'))).toBe(true);
+    expect(queries.some((query) => query.includes('site:jobs.ashbyhq.com'))).toBe(true);
+  });
+
+  it('keeps occupation matching separate from unrelated developer roles', () => {
+    expect(crawler.matchesRole('Senior Java Developer', 'Spring Boot microservices', 'Java Developer')).toBe(true);
+    expect(crawler.matchesRole('Python Developer', 'Django and Flask', 'Java Developer')).toBe(false);
+    expect(crawler.matchesRole('Senior DevOps Engineer', 'Kubernetes', 'Java Developer')).toBe(false);
+  });
+
+  it('accepts public career URLs and rejects generic pages and private destinations', () => {
+    expect(crawler.isJobUrl('https://careers.example.com/jobs/java-developer-123')).toBe(true);
+    expect(crawler.isJobUrl('https://jobs.lever.co/acme/123')).toBe(true);
+    expect(crawler.isJobUrl('https://example.com/about')).toBe(false);
+    expect(crawler.safeUrl('https://127.0.0.1/admin')).toBeUndefined();
+    expect(crawler.safeUrl('http://192.168.1.10/')).toBeUndefined();
+    expect(crawler.safeUrl('http://[::1]/')).toBeUndefined();
+    expect(crawler.safeUrl('file:///etc/passwd')).toBeUndefined();
+    expect(crawler.safeUrl('https://careers.example.com/jobs/1')?.hostname).toBe('careers.example.com');
+  });
+
+  it('extracts destination URLs from public search-page anchors', () => {
+    const html = '<html><body><li class="b_algo"><h2><a href="https://careers.acme.example/jobs/java-engineer">Java Engineer - Acme</a></h2><p>Java role in Bengaluru</p></li></body></html>';
+    const results = crawler.parseSearchHtml(html, 'https://www.bing.com/search?q=java', 'Java Developer Bengaluru');
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      url: 'https://careers.acme.example/jobs/java-engineer',
+      title: 'Java Engineer - Acme',
+      query: 'Java Developer Bengaluru'
+    });
+  });
+
+  it('extracts schema.org JobPosting content and canonical URLs from the employer page', () => {
+    const html = '<html><head><title>Java Engineer - Acme</title><link rel="canonical" href="https://careers.acme.example/jobs/123"><meta name="description" content="Java role in Bengaluru"></head><body><h1>Java Engineer</h1><script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting","title":"Java Engineer","hiringOrganization":{"@type":"Organization","name":"Acme"},"jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Bengaluru","addressCountry":"India"}},"description":"Build Java services","datePosted":"2026-11-01","experienceRequirements":"3+ years of experience"}</script></body></html>';
+    const page = crawler.parsePage(html, 'https://careers.acme.example/jobs/123');
+
+    expect(page.title).toBe('Java Engineer');
+    expect(page.canonicalUrl).toBe('https://careers.acme.example/jobs/123');
+    expect(page.postings).toHaveLength(1);
+    expect(page.postings[0]).toMatchObject({ title: 'Java Engineer', datePosted: '2026-11-01' });
+    expect(crawler.extractExperience(page.postings[0], '')).toBe('3+ years of experience');
+  });
+
+  it('honours the longest matching robots rule and explicit allow rules', () => {
+    const robots = {
+      rules: [
+        { type: 'disallow', path: '/jobs/' },
+        { type: 'allow', path: '/jobs/public/' }
+      ]
+    };
+
+    expect(crawler.allowedByRobots('/jobs/public/123', robots)).toBe(true);
+    expect(crawler.allowedByRobots('/jobs/private/123', robots)).toBe(false);
+    expect(crawler.allowedByRobots('/about', robots)).toBe(true);
+  });
+
+  it('does not manufacture compensation or experience values when the posting omits them', () => {
+    expect(crawler.extractExperience({}, 'Build scalable Java services for customers')).toBe('');
+  });
+});
