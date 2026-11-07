@@ -72,3 +72,19 @@ jobs:
           done
           cat /tmp/nvoid-agent-health.json
           AGENT_API_KEY="$AGENT_API_KEY" npm run smoke:test
+          kill "$server_pid" || true
+          wait "$server_pid" 2>/dev/null || true
+          MCP_SERVERS_CONFIG=./config/mcp-servers.json npm run start:prod > /tmp/nvoid-agent-crawler.log 2>&1 &
+          server_pid=$!
+          for attempt in $(seq 1 45); do
+            if curl --silent --show-error --fail http://127.0.0.1:3100/api/health > /tmp/nvoid-agent-crawler-health.json 2>/dev/null; then
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat /tmp/nvoid-agent-crawler.log
+              exit 1
+            fi
+            sleep 1
+          done
+          curl --silent --show-error --fail http://127.0.0.1:3100/api/jobs/sources -H "x-agent-api-key: $AGENT_API_KEY" > /tmp/nvoid-agent-crawler-sources.json
+          node -e 'const r=require("/tmp/nvoid-agent-crawler-sources.json"); if(!Array.isArray(r.sources) || r.sources.length!==1 || r.sources[0].id!=="public-web-crawler" || !r.sources[0].connected || !r.sources[0].jobSearchAvailable || r.sources[0].searchTool!=="search_public_jobs") { console.error(JSON.stringify(r)); process.exit(1); } console.log("Default production configuration connected only Nvoid public-web crawler")'
