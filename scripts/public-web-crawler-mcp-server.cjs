@@ -299,9 +299,12 @@ function buildSearchQueries(profile) {
   add('inurl:jobs "' + exactRole + '" ' + place);
   add('inurl:careers "' + exactRole + '" ' + place);
   const requestedCountry = country(location);
-  const targetedSites = requestedCountry
-    ? JOB_SITE_CATALOG.filter((group) => group.country === requestedCountry || group.country === 'Global / Remote').flatMap((group) => group.sites.map((site) => site.domain))
-    : JOB_BOARD_SITES;
+  const worldwideSearch = /^(worldwide|global|anywhere|remote|all countries|all locations)$/i.test(location);
+  const targetedSites = worldwideSearch
+    ? JOB_SITE_CATALOG.filter((group) => group.country === 'Global / Remote').flatMap((group) => group.sites.map((site) => site.domain))
+    : requestedCountry
+      ? JOB_SITE_CATALOG.filter((group) => group.country === requestedCountry || group.country === 'Global / Remote').flatMap((group) => group.sites.map((site) => site.domain))
+      : JOB_BOARD_SITES;
   for (const site of targetedSites) add('site:' + site + ' "' + role + '" ' + place);
   for (const title of roles.slice(1, 4)) add('"' + title + '" ' + place + ' jobs');
   add('"' + role + '" ' + place + ' company careers apply now');
