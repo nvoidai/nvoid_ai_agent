@@ -222,10 +222,12 @@ function isJobUrl(raw, evidence) {
 function roleVariants(value) {
   const role = String(value || '').trim();
   const variants = [role];
-  if (/\bdeveloper\b/i.test(role)) variants.push(role.replace(/\bdeveloper\b/gi, 'engineer'));
-  if (/\bengineer\b/i.test(role)) variants.push(role.replace(/\bengineer\b/gi, 'developer'));
-  if (/\bsoftware developer\b/i.test(role)) variants.push(role.replace(/\bsoftware developer\b/i, 'software engineer'));
-  if (/\bsoftware engineer\b/i.test(role)) variants.push(role.replace(/\bsoftware engineer\b/i, 'software developer'));
+  if (family(role) === 'software') {
+    if (/\bdeveloper\b/i.test(role)) variants.push(role.replace(/\bdeveloper\b/gi, 'engineer'));
+    if (/\bengineer\b/i.test(role)) variants.push(role.replace(/\bengineer\b/gi, 'developer'));
+    if (/\bsoftware developer\b/i.test(role)) variants.push(role.replace(/\bsoftware developer\b/i, 'software engineer'));
+    if (/\bsoftware engineer\b/i.test(role)) variants.push(role.replace(/\bsoftware engineer\b/i, 'software developer'));
+  }
   return [...new Set(variants.map((item) => item.trim()).filter(Boolean))].slice(0, 4);
 }
 
