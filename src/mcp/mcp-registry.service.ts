@@ -153,13 +153,15 @@ export class McpRegistryService implements OnApplicationBootstrap, OnModuleDestr
 
     const configuredTimeoutMs = this.configService.get<number>('mcpCallTimeoutMs', 210000);
     const timeoutMs = timeoutOverrideMs === undefined
-      ? serverId === 'serper-search'
+      ? serverId === 'public-web-crawler'
         ? Math.max(configuredTimeoutMs, 300000)
-        : ['apify-boards', 'apify-apna'].includes(serverId)
-          ? Math.max(configuredTimeoutMs, 200000)
-          : serverId === 'mcp-jobspy-speedyapply'
-            ? Math.max(configuredTimeoutMs, 120000)
-            : configuredTimeoutMs
+        : serverId === 'serper-search'
+          ? Math.max(configuredTimeoutMs, 300000)
+          : ['apify-boards', 'apify-apna'].includes(serverId)
+            ? Math.max(configuredTimeoutMs, 200000)
+            : serverId === 'mcp-jobspy-speedyapply'
+              ? Math.max(configuredTimeoutMs, 120000)
+              : configuredTimeoutMs
       : Math.max(1000, timeoutOverrideMs);
     const result = await withTimeout(entry.client.callTool({ name: toolName, arguments: args }), timeoutMs, `MCP call ${serverId}/${toolName}`);
 
