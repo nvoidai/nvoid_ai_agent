@@ -84,6 +84,12 @@ db.upsertCompany({ name: "Initech", careersUrl: base + "/careers" });
 const crawl = await crawlDue();
 check("crawl ran for all 3 companies without errors", crawl.length === 3 && crawl.every((c) => c.status === "ok"), JSON.stringify(crawl));
 const st = db.stats();
+const catalogue = db.browseJobs({ limit: 100 });
+check("catalogue browse returns every open indexed job", catalogue.total === st.openJobs && catalogue.jobs.length === st.openJobs, `${catalogue.jobs.length}/${catalogue.total}`);
+const greenhouseCatalogue = db.browseJobs({ provider: "greenhouse", limit: 100 });
+check("catalogue provider filter only returns Greenhouse jobs", greenhouseCatalogue.jobs.length > 0 && greenhouseCatalogue.jobs.every((job) => job.provider === "greenhouse"));
+const cataloguePage = db.browseJobs({ limit: 5, page: 2 });
+check("catalogue pagination preserves total and page size", cataloguePage.total === st.openJobs && cataloguePage.page === 2 && cataloguePage.jobs.length === 5);
 check("indexed ATS jobs + careers page + sitemap job (9 + 2 + 3 = 14)", st.openJobs === 14, JSON.stringify(st));
 check("robots.txt respected: disallowed job never indexed", !db.rows("SELECT 1 FROM jobs WHERE description LIKE '%NEVER BE INDEXED%'").length);
 
