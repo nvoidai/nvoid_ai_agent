@@ -6,13 +6,13 @@ This is a separate worker service. Keep your existing Next.js frontend and Sprin
 
 ## Live job discovery
 
-The default runtime configuration in this branch enables exactly one job-search source: Nvoid's own local `public-web-crawler` MCP. It does not depend on third-party job-data APIs, aggregator feeds, paid scraping actors, Serper, Adzuna, Jooble, JobSpy, or separate job-board MCP credentials.
+The default runtime configuration enables Nvoid's local `public-web-crawler` plus seven public job-search MCP connectors that do not require API keys for their public search tools: Jobicy, Himalayas, MetaIntro, JobsByLevel, JobYap, Youth4work, and the JobsPipe no-key demo. Remote MCP services are third-party data sources, so their uptime and coverage are independent of Nvoid. The worker reports each source's connection and search result separately.
 
 ### Discover and crawl real public job pages
 
 For each job-title and location request, the crawler expands a bounded set of relevant title/skill/location queries, searches ordinary public HTML result pages, follows result URLs to the original public job pages, and also discovers individual postings linked from employer career pages and structured `schema.org/JobPosting` data. Search-page results are URL-discovery hints only; they are never treated as extracted job records.
 
-The crawler reads accessible job pages directly, using regular HTTP first and optional Playwright rendering when a page requires browser-side rendering. It searches popular job destinations such as LinkedIn Jobs, Naukri, Indeed, Foundit, Apna, Glassdoor, Wellfound, Cutshort, Instahyre, Hirist, IIMJobs, Shine and public employer/ATS career pages hosted by Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable and other providers. This list guides public web searches; it is not a set of board API integrations and does not guarantee that every site's pages can be read.
+The crawler reads accessible job pages directly, using regular HTTP first and optional Playwright rendering when a page requires browser-side rendering. The country-wise catalogue in `config/job-sites.json` contains 80 job sites and employer ATS destinations across India, the United States, the United Kingdom, Canada, Australia, Germany, Singapore, the UAE, Pakistan, and global remote hiring. For a country-specific query, Nvoid targets that country's sites plus global remote sites; for worldwide searches it targets the global remote group. This catalogue is a discovery target list, not 80 independent MCP connections. Search-engine discovery must return an original listing URL before the crawler can fetch that site's page.
 
 Each result is based on the fetched page. Nvoid extracts job title, employer, actual listed location or evidenced remote eligibility, description, salary, experience, employment type, published date, expiry date and an application link when those values are present. Missing details remain unknown; search snippets are not used to fabricate salary, experience, company or location. A successful HTTP fetch does not prove that an employer is still accepting applications, so application availability stays `unverified` unless the page itself provides reliable closed/expired evidence.
 
@@ -22,18 +22,18 @@ The search engines are used only as ordinary public-web HTML discovery pages, no
 
 ### No hosted AI or job-data API in candidate job discovery
 
-Candidate job discovery, title expansion, page crawling, normalization, relevance matching and ranking run locally in the Nvoid worker. The job-search service does not call an OpenAI-compatible LLM endpoint or any third-party job-data API. The crawler uses ordinary public HTML for discovery and fetches original public job pages directly. Salary, experience and dates remain unknown when the source page does not publish them.
+Query planning, local crawling, normalization, relevance matching, deduplication and ranking run in the Nvoid worker. Public MCP connectors provide additional job-search results without API keys; Nvoid does not use paid job-data APIs in this configuration. The crawler uses ordinary public HTML for discovery and fetches original public job pages directly. Salary, experience, notice period and dates remain unknown when the source does not publish them.
 
 The optional model configuration is reserved for local cover-letter drafting; remote and hosted model endpoints are disabled.
 
 ### Runtime connection boundary
 
-The worker loads only the repository-owned `config/mcp-servers.json` file. The configuration loader ignores `MCP_SERVERS_CONFIG`, accepts only the `public-web-crawler` ID and its fixed local Node.js stdio command, and rejects remote HTTP/SSE MCP endpoints or additional connectors. The MCP client is an internal process boundary for Nvoid's own crawler; it does not connect to a third-party job provider.
+The worker loads only the repository-owned `config/mcp-servers.json` file. The configuration loader ignores `MCP_SERVERS_CONFIG`, permits the fixed local Nvoid crawler and validated public HTTPS MCP endpoints, and rejects insecure HTTP endpoints or remote MCP URLs containing embedded credentials. The MCP client is an internal process boundary for Nvoid's own crawler; it does not connect to a third-party job provider.
 
 ## Features
 
-- Built-in autonomous public-web job discovery through a single local stdio crawler; no external job-data API is required.
-- Role and location query expansion, public job-page discovery, career-page link following, and bounded per-domain crawling.
+- Multi-source job discovery through seven free public MCP connectors plus Nvoid's local stdio crawler.
+- Country-aware discovery targets across 80 job sites, role/location query expansion, career-page link following, and bounded per-domain crawling.
 - Structured extraction from schema.org JobPosting markup, public HTML, and optional Playwright-rendered pages.
 - Per-URL crawl diagnostics with HTTP status, extraction method, fields found/missing, rejection reason, and source-page URL.
 - Normalized job records, deterministic local matching and ranking, and duplicate detection across public job sites.
