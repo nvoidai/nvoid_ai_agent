@@ -57,20 +57,39 @@ export class McpConfigService {
     const id = entry.id;
     const name = entry.name;
     const transport = entry.transport;
-    if (typeof name !== 'string' || !name.trim()) throw new Error('The public-web crawler requires a name.');
-    if (entry.enabled !== true) throw new Error('The Nvoid public-web crawler must be enabled.');
-    const jobSearch = entry.jobSearch && typeof entry.jobSearch === 'object' ? entry.jobSearch as Record<string, unknown> : undefined;
-    if (jobSearch?.tool !== 'search_public_jobs') throw new Error('The public-web crawler must expose search_public_jobs as its job-search tool.');
-    if (id !== 'public-web-crawler') {
-      throw new Error('Only the Nvoid-owned public-web crawler is permitted in the MCP runtime configuration.');
+    if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(id)) {
+      throw new Error(`MCP config entry ${index} requires a valid lowercase id.`);
     }
-    if (transport !== 'stdio' || entry.command !== 'node') {
-      throw new Error('The public-web crawler must run as a local Node.js stdio process. Remote HTTP and SSE MCP endpoints are disabled.');
+    if (typeof name !== 'string' || !name.trim()) throw new Error(`MCP config entry ${index} requires a name.`);
+    if (typeof entry.enabled !== 'boolean') throw new Error(`MCP config entry ${index} requires an enabled flag.`);
+
+    if (transport === 'http' || transport === 'sse') {
+      if (typeof entry.url !== 'string') throw new Error(`Remote MCP ${id} requires a URL.`);
+      let endpoint: URL;
+      try { endpoint = new URL(entry.url); } catch { throw new Error(`Remote MCP ${id} has an invalid URL.`); }
+      if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password) {
+        throw new Error(`Remote MCP ${id} must use a public HTTPS endpoint without embedded credentials.`);
+      }
+      if (entry.command !== undefined || entry.args !== undefined) {
+        throw new Error(`Remote MCP ${id} cannot define a local command.`);
+      }
+      return entry as unknown as McpServerConfig;
     }
-    if (!Array.isArray(entry.args) || entry.args.length !== 1 || entry.args[0] !== './scripts/public-web-crawler-mcp-server.cjs') {
-      throw new Error('The public-web crawler command is fixed to the repository-owned crawler script.');
+
+    if (transport === 'stdio') {
+      if (id !== 'public-web-crawler' || entry.command !== 'node') {
+        throw new Error('Only the repository-owned Nvoid crawler may run as a local stdio process.');
+      }
+      if (!Array.isArray(entry.args) || entry.args.length !== 1 || entry.args[0] !== './scripts/public-web-crawler-mcp-server.cjs') {
+        throw new Error('The public-web crawler command is fixed to the repository-owned crawler script.');
+      }
+      const jobSearch = entry.jobSearch && typeof entry.jobSearch === 'object' ? entry.jobSearch as Record<string, unknown> : undefined;
+      if (jobSearch?.tool !== 'search_public_jobs') throw new Error('The Nvoid crawler must expose search_public_jobs.');
+      if (entry.enabled !== true) throw new Error('The Nvoid public-web crawler must remain enabled.');
+      return entry as unknown as McpServerConfig;
     }
-    return entry as unknown as McpServerConfig;
+
+    throw new Error(`MCP config entry ${index} uses an unsupported transport.`);
   }
 
   private resolveEnvironment<T>(value: T): T {
