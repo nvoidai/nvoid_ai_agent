@@ -1,6 +1,7 @@
 const { spawnSync } = require('node:child_process');
 const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
   JOB_BOARD_SITES: string[];
+  isPublicIp: (address: string) => boolean;
   SEARCH_ENGINES: Record<string, (query: string, page: number) => string>;
   buildSearchQueries: (profile: Record<string, unknown>) => string[];
   matchesRole: (title: string, description: string, requested: string) => boolean;
@@ -12,6 +13,53 @@ const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
   locationMatch: (location: string, description: string, url: string, requested: string, remote: boolean) => boolean;
   extractExperience: (posting: Record<string, unknown>, text: string) => string;
 };
+
+describe('public IP address validation', () => {
+  it.each(['8.8.8.8', '1.1.1.1', '142.250.72.14'])(
+    'accepts globally routable IPv4 address %s',
+    (address) => expect(crawler.isPublicIp(address)).toBe(true),
+  );
+
+  it.each([
+    '0.0.0.0',
+    '10.0.0.1',
+    '100.64.0.1',
+    '127.0.0.1',
+    '169.254.1.1',
+    '172.16.0.1',
+    '172.31.255.254',
+    '192.0.0.8',
+    '192.0.2.1',
+    '192.168.1.1',
+    '198.18.0.1',
+    '198.51.100.1',
+    '203.0.113.1',
+    '224.0.0.1',
+    '255.255.255.255',
+  ])('rejects private or reserved IPv4 address %s', (address) => {
+    expect(crawler.isPublicIp(address)).toBe(false);
+  });
+
+  it.each(['2001:4860:4860::8888', '2606:4700:4700::1111'])(
+    'accepts globally routable IPv6 address %s',
+    (address) => expect(crawler.isPublicIp(address)).toBe(true),
+  );
+
+  it.each([
+    '::',
+    '::1',
+    '::ffff:8.8.8.8',
+    'fc00::1',
+    'fd12:3456:789a::1',
+    'fe80::1',
+    'ff02::1',
+    '2001:db8::1',
+    '2001:0::1',
+    '2002::1',
+  ])('rejects private, mapped or reserved IPv6 address %s', (address) => {
+    expect(crawler.isPublicIp(address)).toBe(false);
+  });
+});
 
 describe('Nvoid autonomous public web crawler', () => {
   it('starts over stdio and advertises the public job search MCP tool', () => {
