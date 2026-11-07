@@ -5,7 +5,7 @@ const TITLE_KEYS = ['title', 'jobTitle', 'job_title', 'position', 'role', 'name'
 const COMPANY_KEYS = ['company', 'companyName', 'company_name', 'employer', 'organization', 'organisation', 'co'];
 const URL_KEYS = ['applicationUrl', 'application_url', 'applyUrl', 'apply_url', 'applyLink', 'apply_link', 'careerUrl', 'career_url', 'jobUrl', 'job_url', 'job_url_direct', 'url', 'link', 'externalUrl'];
 const ID_KEYS = ['id', 'jobId', 'job_id', 'jobKey', 'job_key', 'key', 'slug', 'externalId', 'external_id', 'job_uuid'];
-const LOCATION_KEYS = ['location', 'jobLocation', 'job_location', 'jobGeo', 'job_geo', 'locationRestrictions', 'location_restrictions', 'allowedCountries', 'allowed_countries', 'eligibleLocations', 'eligible_locations', 'city', 'locations', 'address', 'region', 'loc'];
+const LOCATION_KEYS = ['location', 'jobLocation', 'job_location', 'jobGeo', 'job_geo', 'locationRestrictions', 'location_restrictions', 'allowedCountries', 'allowed_countries', 'eligibleLocations', 'eligible_locations', 'city', 'locations', 'address', 'region', 'state', 'province', 'loc'];
 const DESCRIPTION_KEYS = ['description', 'jobDescription', 'job_description', 'excerpt', 'jobExcerpt', 'job_excerpt', 'shortDescription', 'short_description', 'summary', 'details', 'snippet'];
 const SALARY_MIN_KEYS = ['salaryMin', 'salary_min', 'salary_min_usd', 'minSalary', 'min_salary', 'salary_from', 'minimumSalary', 'min_amount'];
 const SALARY_MAX_KEYS = ['salaryMax', 'salary_max', 'salary_max_usd', 'maxSalary', 'max_salary', 'salary_to', 'maximumSalary', 'max_amount'];
@@ -94,7 +94,7 @@ export function normalizeJob(rawValue: unknown, source: string, profile: JobProf
   const salaryMin = getNumber(raw, SALARY_MIN_KEYS) ?? getNumber(pay, ['min', 'minimum', 'min_amount']);
   const salaryMax = getNumber(raw, SALARY_MAX_KEYS) ?? getNumber(pay, ['max', 'maximum', 'max_amount']);
   const salaryCurrency = getString(raw, ['salaryCurrency', 'salary_currency', 'currency']) ?? getString(pay, ['currency']);
-  const salary = getString(raw, ['salary', 'sal', 'salaryRange', 'salary_range', 'salaryText', 'salary_text', 'compensation', 'payRange', 'pay_range', 'remuneration'])
+  const salary = getString(raw, ['salary', 'sal', 'pay', 'salaryRange', 'salary_range', 'salaryText', 'salary_text', 'compensation', 'payRange', 'pay_range', 'remuneration'])
     ?? formatSalary(salaryMin, salaryMax, salaryCurrency, getString(pay, ['period', 'pay_period']));
 
   return {
