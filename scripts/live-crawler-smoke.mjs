@@ -63,7 +63,6 @@ try {
   const jobs = Array.isArray(result.jobs) ? result.jobs : [];
   const validJobs = jobs.filter((job) => (
     typeof job.title === 'string'
-    && typeof job.company === 'string'
     && typeof job.location === 'string'
     && typeof job.jobUrl === 'string'
     && /^https?:\/\//i.test(job.jobUrl)
