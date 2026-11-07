@@ -244,6 +244,7 @@ function matchesOneLocation(job: NormalizedJob, target: string): boolean {
   const targetCountries = countriesIn(target);
   const jobCountries = countriesIn(structured);
   const targetCities = citiesIn(target);
+  const targetRegions = regionsIn(target);
   const jobCities = citiesIn(structured);
 
   if (targetCountries.length && jobCountries.length && !targetCountries.some((country) => jobCountries.includes(country))) {
@@ -274,7 +275,6 @@ function matchesOneLocation(job: NormalizedJob, target: string): boolean {
       return targetCountries.some((country) => jobCountries.includes(country));
     }
 
-    const targetRegions = regionsIn(target);
     const jobRegions = regionsIn(structured);
     if (targetRegions.length && jobRegions.length) {
       return targetRegions.some((region) => jobRegions.includes(region));
