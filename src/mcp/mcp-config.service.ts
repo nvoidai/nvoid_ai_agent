@@ -57,6 +57,10 @@ export class McpConfigService {
     const id = entry.id;
     const name = entry.name;
     const transport = entry.transport;
+    if (typeof name !== 'string' || !name.trim()) throw new Error('The public-web crawler requires a name.');
+    if (entry.enabled !== true) throw new Error('The Nvoid public-web crawler must be enabled.');
+    const jobSearch = entry.jobSearch && typeof entry.jobSearch === 'object' ? entry.jobSearch as Record<string, unknown> : undefined;
+    if (jobSearch?.tool !== 'search_public_jobs') throw new Error('The public-web crawler must expose search_public_jobs as its job-search tool.');
     if (id !== 'public-web-crawler') {
       throw new Error('Only the Nvoid-owned public-web crawler is permitted in the MCP runtime configuration.');
     }
