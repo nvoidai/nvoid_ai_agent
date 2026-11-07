@@ -107,46 +107,55 @@ function locationMatch(location, description, url, requested, remote) {
   const target = String(requested || '').trim();
   if (/^(worldwide|global|anywhere|all locations|all countries)$/i.test(target)) return true;
   const targetText = norm(target);
-  const evidence = norm([location, description].join(' '));
-  if (targetText && evidence.includes(targetText)) return true;
-  const wantedCountry = country(target);
-  const foundCountry = country(evidence);
-  const cities = [
-    ['bengaluru',['bengaluru','bangalore']],['delhi',['delhi','new delhi','noida','gurugram','gurgaon']],
-    ['mumbai',['mumbai','bombay','navi mumbai','thane']],['hyderabad',['hyderabad']],['chennai',['chennai']],
-    ['pune',['pune']],['kolkata',['kolkata']],['new york',['new york']],['san francisco',['san francisco']],
-    ['london',['london']],['toronto',['toronto']],['sydney',['sydney']],['dubai',['dubai']]
-  ];
-  const city = cities.find((entry) => entry[1].some((alias) => targetText.includes(alias)));
-  if (city && city[1].some((alias) => evidence.includes(alias))) return true;
-  const remoteEvidence = remote || /\b(remote|telecommute|work from home|distributed team|work from anywhere)\b/.test(evidence);
-  if (remoteEvidence && wantedCountry && foundCountry === wantedCountry) return true;
-  if (!city && wantedCountry && foundCountry === wantedCountry) return true;
-  return /\b(worldwide|work from anywhere|remote worldwide|all countries)\b/.test(evidence);
-}
+  const locationText = norm(location);
+  if (targetText && locationText.includes(targetText)) return true;
 
-function isPublicIp(address) {
-  const version = isIP(address);
-  if (version === 4) {
-    const [first, second, third] = address.split('.').map(Number);
-    if (first === 0 || first === 10 || first === 127 || first >= 224
-      || (first === 100 && second >= 64 && second <= 127)
-      || (first === 169 && second === 254)
-      || (first === 172 && second >= 16 && second <= 31)
-      || (first === 192 && (second === 0 || second === 168 || (second === 0 && third === 2)))
-      || (first === 198 && (second === 18 || second === 19 || (second === 51 && third === 100)))
-      || (first === 203 && second === 0 && third === 113)) return false;
-    return true;
+  const wantedCountry = country(target);
+  const locationCountry = country(locationText);
+  const cities = [
+    ['bengaluru',['bengaluru','bangalore']],
+    ['delhi',['delhi','new delhi','noida','greater noida','gurugram','gurgaon','ghaziabad','faridabad']],
+    ['mumbai',['mumbai','bombay','navi mumbai','thane']],
+    ['hyderabad',['hyderabad']],
+    ['chennai',['chennai','madras']],
+    ['pune',['pune']],
+    ['kolkata',['kolkata','calcutta']],
+    ['new york',['new york']],
+    ['san francisco',['san francisco']],
+    ['london',['london']],
+    ['toronto',['toronto']],
+    ['sydney',['sydney']],
+    ['dubai',['dubai']]
+  ];
+  const requestedCity = cities.find((entry) => entry[1].some((alias) => targetText.includes(alias)));
+  const listedCity = cities.find((entry) => entry[1].some((alias) => locationText.includes(alias)));
+  if (requestedCity && listedCity) return requestedCity[0] === listedCity[0];
+  if (!requestedCity && wantedCountry && locationCountry) return wantedCountry === locationCountry;
+  if (requestedCity && locationCountry && wantedCountry) {
+    if (locationCountry !== wantedCountry) return false;
+    if (remote) return true;
   }
-  if (version === 6) {
-    const normalized = address.toLowerCase();
-    if (normalized.startsWith('::ffff:')) return isPublicIp(normalized.slice(7));
-    const first = Number.parseInt(normalized.split(':')[0] || '0', 16);
-    return first >= 0x2000 && first <= 0x3fff && !normalized.startsWith('2001:db8:');
-  }
+  if (wantedCountry && locationCountry && locationCountry !== wantedCountry) return false;
+
+  const descriptionText = norm(String(description || '').slice(0, 14000));
+  const places = requestedCity ? requestedCity[1] : wantedCountry
+    ? (COUNTRY_ALIASES.find((entry) => entry[0] === wantedCountry)?.[1] || [])
+    : [];
+  const explicitContext = [
+    'based in','based out of','located in','residing in','resident in','remote in','remote from',
+    'work from','must be in','must be located in','must be based in','eligible in',
+    'available to candidates in','open to candidates in','hiring in','position is restricted to'
+  ];
+  const contextualMatch = places.some((place) => {
+    const normalizedPlace = norm(place);
+    const escaped = normalizedPlace.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\s+/g, '\\s+');
+    return explicitContext.some((context) => new RegExp('\\b' + context + '\\s+' + escaped + '\\b').test(descriptionText))
+      || new RegExp('\\b' + escaped + '\\s+(?:based|located|eligible|only|remote)\\b').test(descriptionText);
+  });
+  if (contextualMatch) return true;
+  if (remote && /\\b(worldwide|work from anywhere|remote worldwide|any location|all countries)\\b/.test(descriptionText)) return true;
   return false;
 }
-
 function safeUrl(raw, base) {
   try {
     const url = base ? new URL(raw, base) : new URL(raw);
@@ -554,7 +563,7 @@ function mapJob(posting, page, candidate, profile, httpStatus, extractionMethod)
     || clean(posting?.applicantLocationRequirements?.name || posting?.applicantLocationRequirements || '');
   const telecommute = /telecommute/i.test(String(posting?.jobLocationType || ''))
     || /\b(remote|telecommute|work from home|distributed team)\b/i.test((location + ' ' + description).slice(0, 6000));
-  const locationText = location || (telecommute ? (profile.location + ' · Remote eligibility stated on page') : '');
+  const locationText = location || (telecommute ? 'Remote · geographic eligibility not stated' : '');
   const postedAt = clean(posting?.datePosted || '');
   const validThrough = clean(posting?.validThrough || '');
   const employmentType = [].concat(posting?.employmentType || []).map(clean).filter(Boolean).join(', ');
@@ -585,7 +594,7 @@ function mapJob(posting, page, candidate, profile, httpStatus, extractionMethod)
   return {
     id: createHash('sha256').update(sourceUrl.toLowerCase()).digest('hex').slice(0, 32),
     title, company: organization || undefined, location: locationText || undefined,
-    country: country(locationText + ' ' + description) || undefined,
+    country: country(locationText) || undefined,
     description: description || undefined, salary: salary || undefined,
     jobUrl: sourceUrl, applicationUrl: candidate.applicationUrl || sourceUrl,
     employmentType: employmentType || undefined, workMode: telecommute ? 'Remote' : undefined,
