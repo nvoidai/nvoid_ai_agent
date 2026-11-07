@@ -309,7 +309,7 @@ function buildSearchQueries(profile) {
   }
   const skills = [...new Set([...(profile.skills || []), ...(profile.keywords || [])].map(String).map((item) => item.trim()).filter(Boolean))].slice(0, 5);
   if (skills.length) add('"' + role + '" ' + skills.join(' ') + ' ' + place + ' careers');
-  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 80, 4, 100));
+  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 100, 4, 100));
 }
 
 function decodeSearchUrl(raw, base) {
@@ -729,7 +729,6 @@ function mapJob(posting, page, candidate, profile, httpStatus, extractionMethod)
   };
   if (!title || !matchesRole(title, description, profile.jobTitle)) return { rejected: 'not_matching_role', raw };
   if (!locationMatch(locationText, description, sourceUrl, profile.location, telecommute)) return { rejected: 'not_matching_location', raw };
-  if (closed || expired) return { rejected: 'closed_or_expired', raw };
   return {
     id: createHash('sha256').update(sourceUrl.toLowerCase()).digest('hex').slice(0, 32),
     title, company: organization || undefined, location: locationText || undefined,
@@ -737,7 +736,10 @@ function mapJob(posting, page, candidate, profile, httpStatus, extractionMethod)
     description: description || undefined, salary: salary || undefined,
     jobUrl: sourceUrl, applicationUrl: candidate.applicationUrl || sourceUrl,
     employmentType: employmentType || undefined, workMode: telecommute ? 'Remote' : undefined,
-    postedAt: postedAt || undefined, experience: experience || undefined, source: sourceDomain, raw
+    postedAt: postedAt || undefined, experience: experience || undefined,
+    availabilityStatus: closed || expired ? 'closed_or_expired' : 'unverified',
+    isOpen: closed || expired ? false : undefined,
+    source: sourceDomain, raw
   };
 }
 
