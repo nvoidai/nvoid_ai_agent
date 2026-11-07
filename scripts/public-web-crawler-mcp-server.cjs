@@ -170,6 +170,47 @@ function locationMatch(location, description, url, requested, remote) {
   if (remote && /\b(worldwide|work from anywhere|remote worldwide|any location|all countries)\b/.test(descriptionText)) return true;
   return false;
 }
+function isPublicIp(address) {
+  const value = String(address || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const version = isIP(value);
+  if (version === 4) {
+    const octets = value.split('.').map(Number);
+    if (octets.length !== 4 || octets.some((item) => !Number.isInteger(item) || item < 0 || item > 255)) return false;
+    const [first, second, third] = octets;
+    if (
+      first === 0
+      || first === 10
+      || first === 127
+      || (first === 100 && second >= 64 && second <= 127)
+      || (first === 169 && second === 254)
+      || (first === 172 && second >= 16 && second <= 31)
+      || (first === 192 && second === 0 && third === 0)
+      || (first === 192 && second === 0 && third === 2)
+      || (first === 192 && second === 88 && third === 99)
+      || (first === 192 && second === 168)
+      || (first === 198 && (second === 18 || second === 19))
+      || (first === 198 && second === 51 && third === 100)
+      || (first === 203 && second === 0 && third === 113)
+      || first >= 224
+    ) return false;
+    return true;
+  }
+
+  if (version === 6) {
+    if (value.includes('%') || value.startsWith('::ffff:')) return false;
+    const segments = value.split(':').filter(Boolean);
+    const first = Number.parseInt(segments[0] || '0', 16);
+    const second = Number.parseInt(segments[1] || '0', 16);
+    if (first < 0x2000 || first > 0x3fff) return false;
+    if (first === 0x2001 && second <= 0x01ff) return false;
+    if (first === 0x2001 && second === 0x0db8) return false;
+    if (first === 0x2002) return false;
+    return true;
+  }
+
+  return false;
+}
+
 function safeUrl(raw, base) {
   try {
     const url = base ? new URL(raw, base) : new URL(raw);
@@ -947,4 +988,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { JOB_BOARD_SITES, SEARCH_ENGINES, buildSearchQueries, matchesRole, locationMatch, safeUrl, isJobUrl, parseSearchHtml, parsePage, allowedByRobots, extractExperience };
+module.exports = { JOB_BOARD_SITES, SEARCH_ENGINES, buildSearchQueries, matchesRole, locationMatch, isPublicIp, safeUrl, isJobUrl, parseSearchHtml, parsePage, allowedByRobots, extractExperience };
