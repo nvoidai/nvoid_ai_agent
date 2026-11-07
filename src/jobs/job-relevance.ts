@@ -255,6 +255,19 @@ function matchesOneLocation(job: NormalizedJob, target: string): boolean {
 
   if (targetCities.length) {
     if (jobCities.length) return targetCities.some((city) => jobCities.includes(city));
+
+    const restriction = description.match(/(?:based in|based out of|located in|must be (?:located|based|resident) in|residing in|residing within|candidates? (?:must|should) be (?:located|based) in|only available in|available only in|position is restricted to)\s+([^.<\n]{2,70})/i);
+    if (restriction) {
+      const allowedCountries = countriesIn(restriction[1]);
+      if (targetCountries.length && allowedCountries.length) return targetCountries.some((country) => allowedCountries.includes(country));
+      const allowedCities = citiesIn(restriction[1]);
+      if (allowedCities.length) return targetCities.some((city) => allowedCities.includes(city));
+      const allowedRegions = regionsIn(restriction[1]);
+      if (targetRegions.length && allowedRegions.length) return targetRegions.some((region) => allowedRegions.includes(region));
+      const allowed = normalize(restriction[1]);
+      if (allowed.includes(targetNormalized) || targetNormalized.includes(allowed)) return true;
+    }
+
     if (!isRemoteJob(job)) return false;
 
     if (targetCountries.length && jobCountries.length) {
@@ -267,15 +280,6 @@ function matchesOneLocation(job: NormalizedJob, target: string): boolean {
       return targetRegions.some((region) => jobRegions.includes(region));
     }
 
-    const restriction = description.match(/(?:based in|based out of|located in|must be (?:located|based|resident) in|residing in|residing within|candidates? (?:must|should) be (?:located|based) in|only available in|available only in|position is restricted to)\s+([^.<\n]{2,70})/i);
-    if (restriction) {
-      const allowedCountries = countriesIn(restriction[1]);
-      if (targetCountries.length && allowedCountries.length) return targetCountries.some((country) => allowedCountries.includes(country));
-      const allowedRegions = regionsIn(restriction[1]);
-      if (targetRegions.length && allowedRegions.length) return targetRegions.some((region) => allowedRegions.includes(region));
-      const allowed = normalize(restriction[1]);
-      return allowed.includes(targetNormalized) || targetNormalized.includes(allowed);
-    }
     return true;
   }
 
