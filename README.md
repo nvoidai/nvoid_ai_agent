@@ -57,9 +57,11 @@ The response contains the exact query, planner mode, actual tool calls and their
 
 ## Features
 
-- MCP client registry for multiple remote Streamable HTTP servers, legacy HTTP+SSE servers, and local stdio servers.
-- Dynamic tool catalog and protected endpoint to call a selected MCP tool.
-- Configurable job-search tool/argument mapping per MCP, with a conservative tool-name/schema discovery fallback.
+- Built-in autonomous public-web job discovery through a single local stdio crawler; no external job-data API is required.
+- Role and location query expansion, public job-page discovery, career-page link following, and bounded per-domain crawling.
+- Structured extraction from schema.org JobPosting markup, public HTML, and optional Playwright-rendered pages.
+- Per-URL crawl diagnostics with HTTP status, extraction method, fields found/missing, rejection reason, and source-page URL.
+- Optional MCP client registry for separate, explicitly configured research or workflow tools.
 - Normalized job records, deterministic matching, cross-source deduplication, and optional LLM-based reranking.
 - One-call run workflow: search across MCPs, rank results, then enqueue the eligible top jobs.
 - BullMQ queue backed by Redis, concurrency controls, retained task results, and deterministic IDs to reduce duplicate submissions per user.
@@ -74,7 +76,7 @@ The response contains the exact query, planner mode, actual tool calls and their
 
 - Node.js 22+
 - Redis 7+
-- A remote MCP endpoint or a local MCP server process for each configured job source
+- No third-party job-data API, aggregator feed, or remote job-search MCP is required
 - Chromium for Playwright (`npx playwright install chromium`)
 
 ## Local development
@@ -99,27 +101,21 @@ npm run start:dev
 
 The API listens on port `3100` by default. Health is available without an API key at `GET /api/health`. Protected endpoints require `x-agent-api-key` with the value of `AGENT_API_KEY`.
 
-### Search the configured live sources
+### Run live public job-page discovery
 
-In another terminal, run:
+The default and only job-search source is the built-in Nvoid public-web crawler. It plans role/location searches, discovers relevant public listing URLs, reads the public pages directly, extracts the fields actually present on each page, and records a diagnostic for every URL. It does not call job-board data APIs, aggregator feeds, paid scraper actors, Serper, Adzuna, Jooble, or JobSpy.
+
+Run the worker and then:
 
 ```bash
 npm run smoke:test
 ```
 
-The smoke test searches all enabled MCP sources in the worker's current configuration, prints returned listing titles and source-level errors, and reads the worker API key from `.env`. It does not use synthetic jobs unless the worker is intentionally started with `MCP_SERVERS_CONFIG=./config/mcp-servers.test.json`.
+The smoke test uses the active worker configuration. The crawler reports search-engine pages that failed, job pages blocked by robots.txt, HTTP failures, irrelevant or expired listings, fields extracted, fields not published, and links to the original pages. It never fills missing salary, experience, company, or date values from guesses or search snippets.
 
-To test synthetic fixture data without polling any live provider, start the worker and smoke test with the CI-only configuration set in both processes:
+The search pages used for URL discovery are ordinary public HTML pages, not provider APIs. Search engines and job sites may still rate-limit or block automated access. Nvoid reports those outcomes; it does not bypass login walls, CAPTCHA, robots rules, or other access controls.
 
-```bash
-MCP_SERVERS_CONFIG=./config/mcp-servers.test.json npm run start:dev
-```
-
-In another terminal:
-
-```bash
-MCP_SERVERS_CONFIG=./config/mcp-servers.test.json npm run smoke:test
-```
+Synthetic fixture data is available only when the worker is intentionally started with `MCP_SERVERS_CONFIG=./config/mcp-servers.test.json`.
 
 ### Docker quick start
 
@@ -140,23 +136,26 @@ npm run smoke:test -- --workflow
 
 This mode queues only eligible jobs from the selected sources with `autoSubmit: false`, then prints recent task states. A queued task is not proof that an application was submitted. Public aggregators that only supply a listing URL are not treated as direct application forms.
 
-### Enable search-engine crawling and up-to-1,000-result target
+### Tune autonomous public-web crawling
 
-Add a Serper Google Search API key to the worker's existing `.env` without overwriting other values, then restart the worker:
+No search API key or third-party job provider credential is required. Add or adjust these settings in the worker's existing `.env` without overwriting unrelated values, then restart the service:
 
 ```dotenv
-SERPER_API_KEY=your-private-serper-search-api-key
-SERPER_SEARCH_MAX_RESULTS=1000
-SERPER_SEARCH_MAX_QUERIES=36
-SERPER_SEARCH_MAX_PAGES_PER_QUERY=4
-SERPER_SEARCH_MAX_REQUESTS=72
-SERPER_SEARCH_MAX_PAGE_FETCHES=250
-SERPER_SEARCH_CONCURRENCY=10
-SERPER_SEARCH_PAGE_CRAWL_CONCURRENCY=20
+JOB_SEARCH_SOURCE_TIMEOUT_MS=270000
+NVOID_WEB_SEARCH_ENGINES=bing,duckduckgo,google
+NVOID_WEB_SEARCH_MAX_QUERIES=32
+NVOID_WEB_SEARCH_PAGES_PER_QUERY=2
+NVOID_WEB_SEARCH_MAX_REQUESTS=84
+NVOID_WEB_SEARCH_CONCURRENCY=5
+NVOID_WEB_CRAWL_MAX_PAGES=350
+NVOID_WEB_CRAWL_CONCURRENCY=8
+NVOID_WEB_RENDER_FALLBACK=true
 MAX_SEARCH_RESULTS=1000
 ```
 
-`POST /api/jobs/search` defaults to 1,000 and permits configured limits up to 1,000. By default, the crawler runs up to 36 role/location/source query variants and paginates up to 72 successful Serper requests, then fetches up to 250 discovered public pages. The `searchReport` includes URL/role/location rejection counts and the mix of employment, government recruitment and early-career/tender opportunities. Increase query/request budgets deliberately because each successful Serper query consumes credits.
+The deep-search mode expands equivalent titles and location aliases, runs bounded searches across the configured public search pages, follows relevant career-page links, crawls up to the configured page budget, and returns up to 1,000 distinct matches. Actual counts depend on what the public search pages reveal and which destination pages allow crawling. Raising a limit does not create additional listings that are not publicly discoverable.
+
+Each entry in `searchReport[0].pageReports` contains the discovered URL, search query, HTTP status, crawl status, extraction method, extracted fields, missing fields, failure reason, and crawl duration. `searchReport[0].crawlStatusCounts` provides the aggregate breakdown. A matched page's application status is marked unverified unless the page itself provides reliable closed/expired evidence.
 
 ### Run the automated checks
 
@@ -166,30 +165,11 @@ npm test -- --coverage
 npm run build
 ```
 
-### Enable major-board and India-specific sources
+### Job discovery does not require board integrations
 
-Create or edit `.env` without overwriting any existing values. Add your Apify account API token to enable Naukri, LinkedIn Jobs, Indeed, Glassdoor, and Apna through the configured third-party actors:
+The job-search configuration in this branch intentionally contains one local stdio MCP: `public-web-crawler`. It searches public web result pages and reads publicly accessible job pages on popular boards, employer career sites, and public ATS-hosted listings. No board-specific API credentials or scraper service tokens are required. Sites that disallow crawling, require authentication, or serve CAPTCHA pages are reported as unavailable rather than bypassed.
 
-```dotenv
-APIFY_API_TOKEN=your-private-apify-token
-APIFY_JOB_BOARDS_SITES=naukri,linkedin,indeed,glassdoor
-APIFY_JOB_BOARDS_MAX_RESULTS=15
-APIFY_APNA_MAX_ITEMS=25
-MCP_CALL_TIMEOUT_MS=210000
-```
-
-The worker automatically enables `apify-boards` and `apify-apna` when `APIFY_API_TOKEN` is present, so you do not need to edit `config/mcp-servers.json` for this case. Restart the worker after editing `.env`. The default limits cap results to 15 per selected board and 25 Apna results per search; adjust them deliberately if you need more. Multi-board runs can take up to about three minutes, so the Apify calls have a dedicated bounded timeout.
-
-Adzuna and Jooble work similarly when their API credentials are present:
-
-```dotenv
-ADZUNA_APP_ID=your-app-id
-ADZUNA_APP_KEY=your-app-key
-ADZUNA_COUNTRY=in
-JOOBLE_API_KEY=your-jooble-key
-```
-
-Keep all these secrets in the worker's local/server environment only. Never paste them into browser code, screenshots, issues, or commits. Check the selected actor/provider pricing before enabling paid sources; public listing extraction can incur per-result and platform usage charges.
+The optional general-purpose research MCP subsystem is separate from candidate job discovery. Do not add third-party job feeds or job-board APIs to `config/mcp-servers.json` if the goal is to keep job discovery crawler-only.
 
 ## Configure MCP servers
 
@@ -317,12 +297,11 @@ Example call body:
     "employmentTypes": ["full-time"]
   },
   "limit": 100,
-  "serverIds": ["naukri", "linkedin"],
   "syncToBackend": true
 }
 ```
 
-Remove `serverIds` to search all connected MCP servers that have a job-search tool. The `limit` is the final distinct result count, capped by `MAX_SEARCH_RESULTS`. A source tool can still return more results than requested; the normalizer and deduper reduce them before returning.
+The `limit` is the final distinct result count, capped by `MAX_SEARCH_RESULTS`. The default testing configuration runs only the internal public-web crawler. The result's `searchReport` contains the crawl-level and per-URL diagnostics.
 
 ### Run the complete workflow: search, rank, queue
 
@@ -397,10 +376,10 @@ For browser upload, `profile.resumePath` must refer to a file inside `RESUME_STO
 
 ## Optional AI features
 
-Set the following to enable AI reranking and cover-letter drafting using an OpenAI-compatible Chat Completions endpoint:
+Optional: set the following to enable AI reranking and cover-letter drafting through any OpenAI-compatible endpoint. This is not used for job discovery and is not required to crawl or extract jobs. A local model endpoint can be used instead of a hosted model:
 
 ```env
-LLM_API_BASE_URL=https://api.openai.com/v1
+LLM_API_BASE_URL=http://127.0.0.1:11434/v1
 LLM_API_KEY=your-api-key
 LLM_MODEL=your-available-model-id
 LLM_TIMEOUT_MS=30000
