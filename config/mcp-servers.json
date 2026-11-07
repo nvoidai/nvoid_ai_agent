@@ -78,13 +78,6 @@
     "url": "https://mcp.youth4work.com/public/mcp"
   },
   {
-    "id": "jobspipe-demo",
-    "name": "JobsPipe No-Key Demo MCP",
-    "enabled": true,
-    "transport": "http",
-    "url": "https://jobspipe.dev/mcp"
-  },
-  {
     "id": "jobdatalake",
     "name": "JobDataLake Public Jobs MCP",
     "enabled": true,
@@ -97,5 +90,40 @@
     "enabled": true,
     "transport": "http",
     "url": "https://aidevboard.com/mcp"
+  },
+  {
+    "id": "headcountlabs",
+    "name": "Headcount Labs Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://api.headcountlabs.com/mcp/public"
+  },
+  {
+    "id": "destava",
+    "name": "Destava Public Career Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://destava.com/mcp"
+  },
+  {
+    "id": "oceanofjobs",
+    "name": "Ocean of Jobs Public MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://oceanofjobs.com/mcp"
+  },
+  {
+    "id": "carejobs",
+    "name": "CareJobs Now Public Healthcare MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://carejobs.now/api/mcp"
+  },
+  {
+    "id": "metrohires",
+    "name": "MetroHires Public Jobs MCP",
+    "enabled": true,
+    "transport": "http",
+    "url": "https://metrohires.com/mcp"
   }
 ]
