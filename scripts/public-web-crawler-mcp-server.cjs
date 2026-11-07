@@ -208,11 +208,12 @@ function isJobUrl(raw, evidence) {
   if (/^\/(?:blog|blogs|news|article|articles|search|about|privacy|terms|events|press)(?:\/|$)/i.test(url.pathname)) return false;
   const pathSignal = /(?:^|[\/_-])(?:jobs?|job-listings?|job-openings?|careers?|career-opportunities|positions?|openings?|vacancies|recruitment|recruiting|employment|join-us|work-with-us|internships?|apprenticeships?|fellowships?)(?:[\/?._-]|$)/i.test(path);
   const domains = [
-    'linkedin.com','naukri.com','indeed.com','foundit.in','apna.co','glassdoor.com','wellfound.com','cutshort.io',
+    'linkedin.com','naukri.com','indeed.com','indeed.co.in','foundit.in','apna.co','glassdoor.com','wellfound.com','cutshort.io',
     'instahyre.com','hirist.com','iimjobs.com','shine.com','workindia.in','internshala.com','freshersworld.com',
-    'timesjobs.com','monster.com','dice.com','ziprecruiter.com','simplyhired.com','builtin.com','lever.co',
-    'greenhouse.io','ashbyhq.com','myworkdayjobs.com','smartrecruiters.com','workable.com','jobvite.com','icims.com',
-    'successfactors.eu','oraclecloud.com','teamtailor.com','breezy.hr','recruitee.com','pinpoint.com'
+    'timesjobs.com','monster.com','monsterindia.com','dice.com','ziprecruiter.com','simplyhired.com','builtin.com','careerbuilder.com',
+    'lever.co','greenhouse.io','ashbyhq.com','myworkdayjobs.com','smartrecruiters.com','workable.com','jobvite.com','icims.com',
+    'successfactors.eu','oraclecloud.com','teamtailor.com','breezy.hr','recruitee.com','pinpoint.com','remoteok.com',
+    'weworkremotely.com','remotive.com','himalayas.app','jobicy.com','arbeitnow.com','workingnomads.com','talent.com','jora.com'
   ];
   const knownBoard = domains.some((domain) => host === domain || host.endsWith('.' + domain)) && url.pathname.split('/').filter(Boolean).length >= 1;
   const textSignal = /\b(job|career|vacanc|recruit|hiring|opening|position|employment opportunity|internship|fellowship)\b/i.test(String(evidence || ''));
@@ -244,6 +245,57 @@ function locationVariants(value) {
   return [...new Set(variants.filter(Boolean))].slice(0, 3);
 }
 
+const JOB_BOARD_SITES = [
+  "linkedin.com/jobs",
+  "naukri.com",
+  "indeed.com",
+  "in.indeed.com",
+  "indeed.co.in",
+  "foundit.in",
+  "apna.co",
+  "glassdoor.com",
+  "wellfound.com/jobs",
+  "cutshort.io",
+  "instahyre.com",
+  "hirist.com",
+  "iimjobs.com",
+  "shine.com",
+  "timesjobs.com",
+  "monsterindia.com",
+  "monster.com",
+  "internshala.com",
+  "freshersworld.com",
+  "workindia.in",
+  "jobs.lever.co",
+  "boards.greenhouse.io",
+  "job-boards.greenhouse.io",
+  "jobs.ashbyhq.com",
+  "myworkdayjobs.com",
+  "jobs.smartrecruiters.com",
+  "jobs.workable.com",
+  "jobs.jobvite.com",
+  "jobs.icims.com",
+  "jobs.teamtailor.com",
+  "jobs.recruitee.com",
+  "successfactors.eu",
+  "oraclecloud.com",
+  "careers.microsoft.com",
+  "ziprecruiter.com",
+  "simplyhired.com",
+  "dice.com",
+  "builtin.com",
+  "careerbuilder.com",
+  "remoteok.com",
+  "weworkremotely.com",
+  "remotive.com",
+  "himalayas.app",
+  "jobicy.com",
+  "arbeitnow.com",
+  "workingnomads.com",
+  "talent.com",
+  "jora.com"
+];
+
 function buildSearchQueries(profile) {
   const role = String(profile.query || profile.jobTitle || '').trim().slice(0, 140);
   const location = String(profile.location || (profile.countries || []).join(' ') || '').trim().slice(0, 100);
@@ -251,22 +303,15 @@ function buildSearchQueries(profile) {
   const places = locationVariants(location);
   const place = /^(worldwide|global|anywhere|remote|all countries|all locations)$/i.test(location)
     ? 'remote OR worldwide' : places.map((item) => '"' + item + '"').join(' OR ');
-  const sites = [
-    'linkedin.com/jobs','naukri.com','indeed.com','foundit.in','apna.co','glassdoor.com','wellfound.com/jobs',
-    'cutshort.io','instahyre.com','hirist.com','iimjobs.com','shine.com','jobs.lever.co','boards.greenhouse.io',
-    'job-boards.greenhouse.io','jobs.ashbyhq.com','myworkdayjobs.com','jobs.smartrecruiters.com',
-    'jobs.workable.com','jobs.jobvite.com','jobs.icims.com','internshala.com','freshersworld.com',
-    'workindia.in','ziprecruiter.com','dice.com','builtin.com','jobs.teamtailor.com','jobs.recruitee.com'
-  ];
   const queries = [];
   const add = (value) => { const item = String(value || '').replace(/\s+/g, ' ').trim(); if (item && !queries.includes(item)) queries.push(item); };
-  for (const title of roles) {
-    add('"' + title + '" ' + place + ' jobs');
-    add('"' + title + '" ' + place + ' careers OR openings OR vacancies');
-    add('inurl:jobs "' + title + '" ' + place);
-    add('inurl:careers "' + title + '" ' + place);
-  }
-  for (const site of sites) add('site:' + site + ' "' + role + '" ' + place);
+  const exactRole = roles[0] || role;
+  add('"' + exactRole + '" ' + place + ' jobs');
+  add('"' + exactRole + '" ' + place + ' careers OR openings OR vacancies');
+  add('inurl:jobs "' + exactRole + '" ' + place);
+  add('inurl:careers "' + exactRole + '" ' + place);
+  for (const site of JOB_BOARD_SITES) add('site:' + site + ' "' + role + '" ' + place);
+  for (const title of roles.slice(1, 4)) add('"' + title + '" ' + place + ' jobs');
   add('"' + role + '" ' + place + ' company careers apply now');
   add('"' + role + '" ' + place + ' hiring company job opening');
   add('"' + role + '" ' + place + ' job description apply');
@@ -276,7 +321,7 @@ function buildSearchQueries(profile) {
   }
   const skills = [...new Set([...(profile.skills || []), ...(profile.keywords || [])].map(String).map((item) => item.trim()).filter(Boolean))].slice(0, 5);
   if (skills.length) add('"' + role + '" ' + skills.join(' ') + ' ' + place + ' careers');
-  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 40, 4, 64));
+  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 58, 4, 64));
 }
 
 function decodeSearchUrl(raw, base) {
@@ -815,7 +860,8 @@ async function discover(profile, requestedLimit, depth) {
     report: {
       provider: 'Nvoid autonomous public-web crawler',
       mode: 'Public search-page discovery followed by direct public job-page crawling; no third-party job-data APIs',
-      depth, queryCount: queries.length, searchRequestsPlanned: planned.length, searchPagesFetched: fetchedSearchPages,
+      depth, queryCount: queries.length, jobBoardSitesTargeted: JOB_BOARD_SITES, searchEnginesUsed: engines,
+      searchRequestsPlanned: planned.length, searchPagesFetched: fetchedSearchPages,
       searchRequestsFailed: failures, rawSearchResults: rawResults, uniqueCandidateUrls: candidates.size + linked.size,
       crawlPagesAttempted: reports.length, crawlPagesMatched: outputJobs.length, crawlStatusCounts: statusCounts,
       matchedJobs: allJobs.length, returnedJobs: outputJobs.length, targetCount: requestedLimit,
@@ -892,4 +938,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { buildSearchQueries, matchesRole, locationMatch, safeUrl, isJobUrl, parseSearchHtml, parsePage, allowedByRobots, extractExperience };
+module.exports = { JOB_BOARD_SITES, buildSearchQueries, matchesRole, locationMatch, safeUrl, isJobUrl, parseSearchHtml, parsePage, allowedByRobots, extractExperience };
