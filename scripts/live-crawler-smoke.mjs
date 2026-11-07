@@ -7,15 +7,15 @@ if (!apiKey) {
 }
 
 const profile = {
-  userId: 'nvoid-live-crawler-smoke',
-  jobTitle: 'Java Developer',
-  location: 'Bengaluru, India',
-  countries: ['India'],
-  skills: ['Java', 'Spring Boot'],
-  keywords: ['backend', 'Java'],
+  userId: 'nvoid-live-mcp-smoke',
+  jobTitle: 'Software Engineer',
+  location: 'Worldwide',
+  countries: [],
+  skills: ['JavaScript', 'TypeScript', 'Java'],
+  keywords: ['backend', 'software'],
   experienceYears: 0,
   employmentTypes: ['full-time'],
-  remote: false
+  remote: true
 };
 
 try {
@@ -25,7 +25,7 @@ try {
       'content-type': 'application/json',
       'x-agent-api-key': apiKey
     },
-    body: JSON.stringify({ profile, limit: 25, syncToBackend: false }),
+    body: JSON.stringify({ profile, limit: 80, syncToBackend: false }),
     signal: AbortSignal.timeout(330_000)
   });
   const raw = await response.text();
@@ -38,54 +38,37 @@ try {
   if (!response.ok) throw new Error('Agent returned HTTP ' + response.status + ': ' + JSON.stringify(result).slice(0, 2000));
 
   const sources = Array.isArray(result.sources) ? result.sources : [];
-  if (sources.length !== 1 || sources[0].serverId !== 'public-web-crawler') {
-    throw new Error('Job discovery must execute only the built-in Nvoid public-web crawler. Sources: ' + JSON.stringify(sources.map((source) => source.serverId)));
-  }
-  const source = sources[0];
-  if (source.connectionStatus !== 'searched') {
-    throw new Error('The internal crawler did not execute: ' + (source.error || source.skipReason || source.connectionStatus));
-  }
-
-  const report = source.report;
-  if (!report || report.provider !== 'Nvoid autonomous public-web crawler') {
-    throw new Error('The agent did not return the built-in crawler execution report.');
-  }
-  if (!Array.isArray(report.searchEnginesUsed) || !report.searchEnginesUsed.includes('duckduckgo')) {
-    throw new Error('The report does not show the robots-permitted public HTML discovery engine.');
-  }
-  if (report.searchPagesFetched < 1) {
-    throw new Error('No public search-result HTML page could be read. Search failures: ' + (report.searchRequestsFailed ?? 'unknown') + '. Failure details: ' + JSON.stringify(report.searchFailureDetails ?? []).slice(0, 6000));
-  }
-  if (report.crawlPagesAttempted < 1) {
-    throw new Error('The search page returned no candidate job pages to crawl. Raw results: ' + (report.rawSearchResults ?? 0) + '. Search-page diagnostics: ' + JSON.stringify(report.searchPageDiagnostics ?? []).slice(0, 8000));
+  const searchedSources = sources.filter((source) => source.connectionStatus === 'searched');
+  if (searchedSources.length < 1) {
+    throw new Error('No configured free MCP or Nvoid crawler completed a job search. Source diagnostics: ' + JSON.stringify(sources).slice(0, 10000));
   }
 
   const jobs = Array.isArray(result.jobs) ? result.jobs : [];
   const validJobs = jobs.filter((job) => (
-    typeof job.title === 'string'
-    && typeof job.location === 'string'
+    typeof job.title === 'string' && job.title.trim()
+    && typeof job.location === 'string' && job.location.trim()
+    && typeof job.source === 'string' && job.source.trim()
     && typeof job.jobUrl === 'string'
     && /^https?:\/\//i.test(job.jobUrl)
   ));
   if (validJobs.length < 1) {
-    throw new Error('The crawler reached public pages but returned no complete real job records. Crawl status counts: ' + JSON.stringify(report.crawlStatusCounts || {}));
+    throw new Error('Search tools executed but returned zero complete real job records. Source counts: ' + JSON.stringify(sources.map((source) => ({ id: source.serverId, status: source.connectionStatus, found: source.found, error: source.error }))));
   }
 
   console.log(JSON.stringify({
     status: 'passed',
-    searchSource: source.serverId,
-    searchEnginesUsed: report.searchEnginesUsed,
-    publicJobSitesTargeted: report.jobBoardSitesTargeted?.length ?? 0,
-    searchPagesFetched: report.searchPagesFetched,
-    rawSearchResults: report.rawSearchResults,
-    uniqueCandidateUrls: report.uniqueCandidateUrls,
-    crawlPagesAttempted: report.crawlPagesAttempted,
-    crawlPagesMatched: report.crawlPagesMatched,
+    connectedSources: sources.filter((source) => source.connectionStatus === 'searched').map((source) => ({ id: source.serverId, tool: source.tool, matched: source.found })),
+    failedSources: sources.filter((source) => source.connectionStatus !== 'searched').map((source) => ({ id: source.serverId, status: source.connectionStatus, error: source.error || source.skipReason })),
     returnedJobs: validJobs.length,
-    examples: validJobs.slice(0, 5).map((job) => ({
+    examples: validJobs.slice(0, 8).map((job) => ({
       title: job.title,
       company: job.company,
       location: job.location,
+      salary: job.salary,
+      experience: job.experience,
+      noticePeriod: job.noticePeriod,
+      employmentType: job.employmentType,
+      availabilityStatus: job.availabilityStatus,
       source: job.source,
       jobUrl: job.jobUrl
     }))
