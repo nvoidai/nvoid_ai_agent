@@ -936,4 +936,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { JOB_BOARD_SITES, buildSearchQueries, matchesRole, locationMatch, safeUrl, isJobUrl, parseSearchHtml, parsePage, allowedByRobots, extractExperience };
+module.exports = { JOB_BOARD_SITES, SEARCH_ENGINES, buildSearchQueries, matchesRole, locationMatch, safeUrl, isJobUrl, parseSearchHtml, parsePage, allowedByRobots, extractExperience };
