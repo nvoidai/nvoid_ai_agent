@@ -6,7 +6,7 @@ This is a separate worker service. Keep your existing Next.js frontend and Sprin
 
 ## Live job discovery
 
-The default runtime configuration enables Nvoid's local `public-web-crawler` plus seven public job-search MCP connectors that do not require API keys for their public search tools: Jobicy, Himalayas, MetaIntro, JobsByLevel, JobYap, Youth4work, and the JobsPipe no-key demo. Remote MCP services are third-party data sources, so their uptime and coverage are independent of Nvoid. The worker reports each source's connection and search result separately.
+The default runtime configuration enables Nvoid's local `public-web-crawler` plus nine public job-search MCP connectors that do not require API keys for their public search tools: Jobicy, Himalayas, MetaIntro, JobsByLevel, JobYap, Youth4work, JobDataLake, AI Dev Jobs, and the JobsPipe no-key demo. Remote MCP services are third-party data sources, so their uptime and coverage are independent of Nvoid. The worker reports each source's connection and search result separately.
 
 ### Discover and crawl real public job pages
 
