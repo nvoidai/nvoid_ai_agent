@@ -1,37 +1,36 @@
 import { McpConfigService } from './mcp-config.service';
 
-describe('McpConfigService job discovery configuration', () => {
-  it('keeps the public-web crawler as the only job source even when provider API credentials are present', () => {
-    const keys = ['NAUKRI_MCP_URL', 'NAUKRI_MCP_TOKEN', 'SERPER_API_KEY', 'ADZUNA_APP_ID', 'ADZUNA_APP_KEY', 'JOOBLE_API_KEY'] as const;
-    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-    const previousConfigPath = process.env.MCP_SERVERS_CONFIG;
-    process.env.MCP_SERVERS_CONFIG = './config/mcp-servers.test.json';
-    process.env.NAUKRI_MCP_URL = 'https://mcp.example.test/naukri';
-    process.env.NAUKRI_MCP_TOKEN = 'test-token';
-    process.env.SERPER_API_KEY = 'test-serper-key';
-    process.env.ADZUNA_APP_ID = 'test-adzuna-id';
-    process.env.ADZUNA_APP_KEY = 'test-adzuna-key';
-    process.env.JOOBLE_API_KEY = 'test-jooble-key';
+describe('McpConfigService public job-search sources', () => {
+  it('loads the local crawler and configured free HTTPS job MCP servers', () => {
+    const service = new McpConfigService();
+    const servers = service.load();
+    const crawler = servers.find((server) => server.id === 'public-web-crawler');
+    const remote = servers.filter((server) => server.enabled && server.transport === 'http');
 
+    expect(crawler).toMatchObject({
+      enabled: true,
+      transport: 'stdio',
+      command: 'node',
+      args: ['./scripts/public-web-crawler-mcp-server.cjs'],
+      jobSearch: { tool: 'search_public_jobs' },
+    });
+    expect(remote.length).toBeGreaterThanOrEqual(6);
+    for (const server of remote) {
+      expect(server.url).toMatch(/^https:\/\//);
+      expect(server.headers ?? {}).toEqual({});
+    }
+  });
+
+  it('does not load MCP endpoint overrides from environment variables', () => {
+    const previous = process.env.MCP_SERVERS_CONFIG;
+    process.env.MCP_SERVERS_CONFIG = 'https://untrusted.example/mcp';
     try {
-      const service = new McpConfigService();
-      const servers = service.load();
-
-      expect(servers).toHaveLength(1);
-      expect(servers[0]).toMatchObject({
-        id: 'public-web-crawler',
-        enabled: true,
-        transport: 'stdio',
-        jobSearch: { tool: 'search_public_jobs' },
-      });
-      expect(servers.some((server) => ['naukri', 'indeed', 'linkedin', 'glassdoor', 'serper-search', 'adzuna', 'jooble'].includes(server.id))).toBe(false);
+      const servers = new McpConfigService().load();
+      expect(servers.some((server) => server.id === 'public-web-crawler')).toBe(true);
+      expect(servers.some((server) => server.url === 'https://untrusted.example/mcp')).toBe(false);
     } finally {
-      if (previousConfigPath === undefined) delete process.env.MCP_SERVERS_CONFIG;
-      else process.env.MCP_SERVERS_CONFIG = previousConfigPath;
-      for (const key of keys) {
-        if (previous[key] === undefined) delete process.env[key];
-        else process.env[key] = previous[key];
-      }
+      if (previous === undefined) delete process.env.MCP_SERVERS_CONFIG;
+      else process.env.MCP_SERVERS_CONFIG = previous;
     }
   });
 });
