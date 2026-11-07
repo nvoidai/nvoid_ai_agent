@@ -123,7 +123,7 @@ export class JobDiscoveryService {
       entries.push({ tool: entry.tool, configured: entry.configured });
       searchable.set(entry.server.id, entries);
     }
-    return this.mcpRegistry.getStatuses().filter((status) => status.id === 'public-web-crawler').map((status) => {
+    return this.mcpRegistry.getStatuses().map((status) => {
       const jobSources = searchable.get(status.id) ?? [];
       const preferred = jobSources.find((entry) => entry.configured) ?? jobSources[0];
       return {
@@ -147,7 +147,7 @@ export class JobDiscoveryService {
     const detailTimeoutMs = this.configService.get<number>('jobDetailTimeoutMs', 8000);
     const requestedLimit = Math.min(Math.max(1, limit), maximum);
     const effectiveProfile: JobProfile = { ...profile, location: profile.location?.trim() || (profile.countries ?? []).filter((country) => country.trim()).join(', ') || 'Worldwide' };
-    const servers = this.mcpRegistry.getJobSearchServers().filter((item) => item.server.id === 'public-web-crawler' && (serverIds === undefined || serverIds.includes(item.server.id)));
+    const servers = this.mcpRegistry.getJobSearchServers().filter((item) => serverIds === undefined || serverIds.includes(item.server.id));
     const titleVariants: string[] = [];
     const titlePlanningMs = 0;
     const sourceSearchStartedAt = Date.now();
@@ -270,7 +270,7 @@ export class JobDiscoveryService {
     const sourceSearchMs = Date.now() - sourceSearchStartedAt;
     const searchableServerIds = new Set(servers.map((entry) => entry.server.id));
     const unavailableSources: JobSourceResult[] = this.mcpRegistry.getStatuses()
-      .filter((status) => status.id === 'public-web-crawler' && status.enabled)
+      .filter((status) => status.enabled)
       .filter((status) => serverIds === undefined || serverIds.includes(status.id))
       .filter((status) => !searchableServerIds.has(status.id))
       .map((status) => ({
