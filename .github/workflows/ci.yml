@@ -41,6 +41,7 @@ jobs:
       - run: node --check scripts/apify-job-boards-mcp-server.cjs
       - run: node --check scripts/smoke-test.mjs
       - run: node --check scripts/mcp-live-smoke-test.mjs
+      - run: node --check scripts/live-crawler-smoke.mjs
       - run: npm run lint:types
       - run: npm test -- --coverage
       - run: npm run build
@@ -75,7 +76,7 @@ jobs:
           AGENT_API_KEY="$AGENT_API_KEY" npm run smoke:test
           kill "$server_pid" || true
           wait "$server_pid" 2>/dev/null || true
-          PORT=3101 MCP_SERVERS_CONFIG=./config/mcp-servers.json node dist/main.js > /tmp/nvoid-agent-crawler.log 2>&1 &
+          PORT=3101 MCP_SERVERS_CONFIG=./config/mcp-servers.json NVOID_WEB_SEARCH_ENGINES=duckduckgo NVOID_WEB_SEARCH_MAX_QUERIES=12 NVOID_WEB_SEARCH_PAGES_PER_QUERY=1 NVOID_WEB_SEARCH_MAX_REQUESTS=12 NVOID_WEB_SEARCH_CONCURRENCY=3 NVOID_WEB_CRAWL_MAX_PAGES=25 NVOID_WEB_CRAWL_CONCURRENCY=6 NVOID_WEB_RENDER_FALLBACK=false node dist/main.js > /tmp/nvoid-agent-crawler.log 2>&1 &
           server_pid=$!
           for attempt in $(seq 1 45); do
             if curl --silent --show-error --fail http://127.0.0.1:3101/api/health > /tmp/nvoid-agent-crawler-health.json 2>/dev/null; then
@@ -89,3 +90,4 @@ jobs:
           done
           curl --silent --show-error --fail http://127.0.0.1:3101/api/jobs/sources -H "x-agent-api-key: $AGENT_API_KEY" > /tmp/nvoid-agent-crawler-sources.json
           node -e 'const r=require("/tmp/nvoid-agent-crawler-sources.json"); if(!Array.isArray(r.sources) || r.sources.length!==1 || r.sources[0].id!=="public-web-crawler" || !r.sources[0].connected || !r.sources[0].jobSearchAvailable || r.sources[0].searchTool!=="search_public_jobs") { console.error(JSON.stringify(r)); process.exit(1); } console.log("Default production configuration connected only Nvoid public-web crawler")'
+          AGENT_API_KEY="$AGENT_API_KEY" NVOID_AGENT_URL=http://127.0.0.1:3101 node scripts/live-crawler-smoke.mjs
