@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PORT=3101 MCP_SERVERS_CONFIG=./config/mcp-servers.json NVOID_WEB_SEARCH_ENGINES=duckduckgo NVOID_WEB_SEARCH_MAX_QUERIES=12 NVOID_WEB_SEARCH_PAGES_PER_QUERY=1 NVOID_WEB_SEARCH_MAX_REQUESTS=12 NVOID_WEB_SEARCH_CONCURRENCY=3 NVOID_WEB_CRAWL_MAX_PAGES=25 NVOID_WEB_CRAWL_CONCURRENCY=6 NVOID_WEB_RENDER_FALLBACK=false node dist/main.js > /tmp/nvoid-agent.log 2>&1 &
+          PORT=3101 MCP_SERVERS_CONFIG=./config/mcp-servers.json NVOID_WEB_SEARCH_ENGINES=duckduckgo NVOID_WEB_SEARCH_MAX_QUERIES=12 NVOID_WEB_SEARCH_PAGES_PER_QUERY=1 NVOID_WEB_SEARCH_MAX_REQUESTS=12 NVOID_WEB_SEARCH_CONCURRENCY=3 NVOID_WEB_CRAWL_MAX_PAGES=25 NVOID_WEB_CRAWL_CONCURRENCY=6 NVOID_WEB_RENDER_FALLBACK=true node dist/main.js > /tmp/nvoid-agent.log 2>&1 &
           server_pid=$!
           cleanup() {
             if kill -0 "$server_pid" 2>/dev/null; then
