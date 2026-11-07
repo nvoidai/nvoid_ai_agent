@@ -367,9 +367,7 @@ function parseSearchHtml(html, engineUrl, query) {
 }
 
 const SEARCH_ENGINES = {
-  bing: (query, page) => 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&count=50&first=' + (page * 50 + 1),
-  duckduckgo: (query, page) => 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query) + (page > 0 ? '&s=' + (page * 30) : ''),
-  google: (query, page) => 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&start=' + (page * 20)
+  duckduckgo: (query, page) => 'https://duckduckgo.com/?q=' + encodeURIComponent(query) + (page > 0 ? '&s=' + (page * 30) : '')
 };
 
 function pathMatchesRule(path, rule) {
@@ -451,7 +449,7 @@ async function fetchHtml(rawUrl, options = {}) {
     try {
       await assertPublicHost(url);
       const robots = options.checkRobots === false ? { rules: [], crawlDelayMs: 0 } : await loadRobots(url.origin);
-      if (!allowedByRobots(url.pathname, robots)) return { ok: false, status: 0, error: 'Blocked by robots.txt.', blockedByRobots: true, finalUrl: url.href };
+      if (!allowedByRobots(url.pathname + url.search, robots)) return { ok: false, status: 0, error: 'Blocked by robots.txt.', blockedByRobots: true, finalUrl: url.href };
       const result = await withHostSlot(url.hostname, Math.max(750, robots.crawlDelayMs || 0), async () => {
         const response = await fetch(url, {
           redirect: 'manual',
@@ -800,7 +798,7 @@ async function searchEngine(engine, query, page) {
 async function discover(profile, requestedLimit, depth) {
   const started = Date.now();
   const queries = buildSearchQueries(profile);
-  const engines = String(process.env.NVOID_WEB_SEARCH_ENGINES || 'bing,duckduckgo,google')
+  const engines = String(process.env.NVOID_WEB_SEARCH_ENGINES || 'duckduckgo')
     .split(',').map((value) => value.trim().toLowerCase()).filter((value) => value in SEARCH_ENGINES);
   const pagesPerQuery = depth === 'deep' ? envInt('NVOID_WEB_SEARCH_PAGES_PER_QUERY', 2, 1, 4) : 1;
   const tasks = [];
