@@ -32,6 +32,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: node -e 'const sources = require("./config/mcp-servers.json"); if (sources.length !== 1 || sources[0].id !== "public-web-crawler" || sources[0].enabled !== true || sources[0].jobSearch.tool !== "search_public_jobs") process.exit(1); console.log("Crawler-only job source configuration passed")'
       - run: node --check scripts/public-web-crawler-mcp-server.cjs
       - run: node --check scripts/remoteok-mcp-server.cjs
       - run: node --check scripts/public-job-boards-mcp-server.cjs
