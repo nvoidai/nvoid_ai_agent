@@ -58,6 +58,7 @@ jobs:
             fi
             wait "$server_pid" 2>/dev/null || true
             cat /tmp/nvoid-agent.log
+            if [ -f /tmp/nvoid-agent-crawler.log ]; then cat /tmp/nvoid-agent-crawler.log; fi
           }
           trap cleanup EXIT
           for attempt in $(seq 1 45); do
