@@ -174,7 +174,7 @@ export class JobDiscoveryService {
           ? {
               ...(args ?? {}),
               geo: resolveJobicyGeo(effectiveProfile),
-              count: Math.min(200, requestedLimit),
+              limit: Math.min(200, requestedLimit),
             }
           : args ?? {};
         const inferredCountry = inferCountry(effectiveProfile);
@@ -313,12 +313,12 @@ export class JobDiscoveryService {
       if (!serverId) continue;
       const sourceKey = serverId + ':' + job.source;
       const sourceTargets = detailTargetsBySource.get(sourceKey) ?? [];
-      if (sourceTargets.length < 3) {
+      if (sourceTargets.length < 5) {
         sourceTargets.push(job);
         detailTargetsBySource.set(sourceKey, sourceTargets);
       }
     }
-    const detailTargets = [...detailTargetsBySource.values()].flat().slice(0, 12);
+    const detailTargets = [...detailTargetsBySource.values()].flat().slice(0, 40);
     const detailEnrichmentStartedAt = Date.now();
     const detailResults = await Promise.all(detailTargets.map((job) => this.enrichJobDetails(
       job,
