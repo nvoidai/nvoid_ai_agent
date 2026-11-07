@@ -137,14 +137,14 @@ function locationMatch(location, description, url, requested, remote) {
   }
   if (wantedCountry && locationCountry && locationCountry !== wantedCountry) return false;
 
-  const descriptionText = norm(String(description || '').slice(0, 14000));
-  const places = requestedCity ? requestedCity[1] : wantedCountry
-    ? (COUNTRY_ALIASES.find((entry) => entry[0] === wantedCountry)?.[1] || [])
-    : [];
+  const descriptionText = norm((String(location || '') + ' ' + String(description || '')).slice(0, 14000));
+  const countryPlaces = wantedCountry ? (COUNTRY_ALIASES.find((entry) => entry[0] === wantedCountry)?.[1] || []) : [];
+  const places = [...new Set([...(requestedCity ? requestedCity[1] : []), ...countryPlaces])];
   const explicitContext = [
     'based in','based out of','located in','residing in','resident in','remote in','remote from',
-    'work from','must be in','must be located in','must be based in','eligible in',
-    'available to candidates in','open to candidates in','hiring in','position is restricted to'
+    'work from','must be in','must be located in','must be based in','must reside in','eligible in',
+    'available in','available from','available to candidates in','open to candidates in',
+    'candidates in','residents of','hiring in','position is restricted to'
   ];
   const contextualMatch = places.some((place) => {
     const normalizedPlace = norm(place);
