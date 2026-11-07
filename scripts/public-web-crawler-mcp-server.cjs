@@ -512,6 +512,19 @@ function parsePage(html, url) {
     const target = safeUrl(decodeEntities(match[1]), url);
     if (target && target.href !== url && links.length < 250) links.push({ url: target.href, text: 'Embedded job listings' });
   }
+  for (const posting of postings) {
+    const rawUrl = posting.url;
+    const targetValue = typeof rawUrl === 'string'
+      ? rawUrl
+      : rawUrl && typeof rawUrl === 'object'
+        ? rawUrl.url || rawUrl.value || rawUrl['@id']
+        : undefined;
+    const target = targetValue ? safeUrl(String(targetValue), url) : undefined;
+    const title = clean(posting.title || '');
+    if (target && target.href !== url && title && links.length < 250) {
+      links.push({ url: target.href, text: title });
+    }
+  }
   return {
     title: pageTitle, description, siteName, canonicalUrl: canonical?.href || url, visibleText, postings,
     links: links.filter((item, index, all) => all.findIndex((other) => other.url === item.url) === index)
