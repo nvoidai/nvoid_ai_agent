@@ -3,7 +3,7 @@ import { autoApply } from "./agent.js";
 import { CandidateSchema, rankCandidates } from "./candidates.js";
 import { config } from "./config.js";
 import { crawlDue } from "./crawl/crawler.js";
-import { allProfiles, canonicalUrl, closeJob, getJob, getProfile, jobIdFor, listApplications, listCompanies, saveProfile, stats, upsertCompany, upsertJob } from "./db.js";
+import { allProfiles, browseJobs, canonicalUrl, closeJob, getJob, getProfile, jobIdFor, listApplications, listCompanies, saveProfile, stats, upsertCompany, upsertJob } from "./db.js";
 import { seedCompanies } from "./discover.js";
 import { ProfileSchema } from "./profile.js";
 import { sendRecommendations } from "./recommend.js";
@@ -24,6 +24,20 @@ app.get("/search", (req, res) => {
     title, city: req.query.city ? String(req.query.city) : undefined, page: Number(req.query.page ?? 1), limit: Number(req.query.limit ?? 20),
     includeRemote: req.query.remote !== "false", source: req.query.source as any,
     experienceYears: req.query.experience !== undefined ? Number(req.query.experience) : undefined, minScore: Number(req.query.minScore ?? 0),
+  }));
+});
+app.get("/jobs", (req, res) => {
+  const remoteValue = req.query.remote;
+  const sortValue = String(req.query.sort ?? "newest");
+  res.json(browseJobs({
+    query: req.query.query ? String(req.query.query) : undefined,
+    location: req.query.location ? String(req.query.location) : undefined,
+    company: req.query.company ? String(req.query.company) : undefined,
+    provider: req.query.provider ? String(req.query.provider) : undefined,
+    remote: remoteValue === undefined ? undefined : remoteValue === "true",
+    page: Number(req.query.page ?? 1),
+    limit: Number(req.query.limit ?? 24),
+    sort: sortValue === "title" || sortValue === "company" ? sortValue : "newest",
   }));
 });
 app.get("/stats", (_req, res) => res.json(stats()));
