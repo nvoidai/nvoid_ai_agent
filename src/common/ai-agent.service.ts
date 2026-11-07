@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { JobProfile, NormalizedJob } from './job.types';
@@ -33,8 +34,43 @@ export class AiAgentService {
   isEnabled(): boolean {
     return Boolean(
       this.configService.get<string>('llm.apiKey', '').trim()
-      && this.configService.get<string>('llm.model', '').trim(),
+      && this.configService.get<string>('llm.model', '').trim()
+      && this.isLocalEndpoint(this.configService.get<string>('llm.baseUrl', '')),
     );
+  }
+
+  private isLocalEndpoint(rawUrl: string): boolean {
+    try {
+      const url = new URL(rawUrl);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return false;
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (
+        host === 'localhost'
+        || host.endsWith('.localhost')
+        || host.endsWith('.local')
+        || host.endsWith('.internal')
+        || host.endsWith('.lan')
+        || !host.includes('.')
+      ) return true;
+
+      if (isIP(host) === 4) {
+        const [first, second] = host.split('.').map(Number);
+        return first === 10
+          || first === 127
+          || (first === 172 && second >= 16 && second <= 31)
+          || (first === 192 && second === 168)
+          || (first === 169 && second === 254)
+          || (first === 100 && second >= 64 && second <= 127);
+      }
+
+      if (isIP(host) === 6) {
+        return host === '::1' || /^(?:fc|fd|fe[89ab])/i.test(host);
+      }
+
+      return false;
+    } catch {
+      return false;
+    }
   }
 
   async planJobSearchTitleVariants(
