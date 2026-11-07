@@ -7,6 +7,16 @@ import { withTimeout } from '../common/async';
 import { McpConfigService } from './mcp-config.service';
 
 type SupportedTransport = StreamableHTTPClientTransport | SSEClientTransport | StdioClientTransport;
+function searchToolPriority(name: string): number {
+  const normalized = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (/^search_jobs(?:_advanced)?c?$/.test(normalized)) return 0;
+  if (/^search(?:_for)?_jobs?$/.test(normalized)) return 1;
+  if (/^find_jobs?$/.test(normalized)) return 2;
+  if (/^list_jobs?$/.test(normalized)) return 3;
+  if (/^get_jobs?$/.test(normalized)) return 4;
+  return 5;
+}
+
 type ToolInfo = {
   name: string;
   description?: string;
@@ -100,11 +110,12 @@ export class McpRegistryService implements OnApplicationBootstrap, OnModuleDestr
       const configuredTool = !isPlaceholderTool
         ? entry.tools.find((item) => item.name === configuredToolName && isJobSearchTool(item))
         : undefined;
+      const discoveredTools = entry.tools.filter(isJobSearchTool);
       const candidates = entry.config.id === 'openings-mcp'
-        ? entry.tools.filter((tool) => /^[a-z0-9]+_search_jobs$/i.test(tool.name) && isJobSearchTool(tool))
+        ? discoveredTools.filter((tool) => /^[a-z0-9]+_search_jobs$/i.test(tool.name))
         : configuredTool
           ? [configuredTool]
-          : entry.tools.filter(isJobSearchTool);
+          : discoveredTools.sort((left, right) => searchToolPriority(left.name) - searchToolPriority(right.name)).slice(0, 1);
 
       for (const tool of candidates) {
         const key = entry.config.id + ":" + tool.name;
