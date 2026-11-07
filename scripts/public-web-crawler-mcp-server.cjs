@@ -125,6 +125,28 @@ function locationMatch(location, description, url, requested, remote) {
   return /\b(worldwide|work from anywhere|remote worldwide|all countries)\b/.test(evidence);
 }
 
+function isPublicIp(address) {
+  const version = isIP(address);
+  if (version === 4) {
+    const [first, second, third] = address.split('.').map(Number);
+    if (first === 0 || first === 10 || first === 127 || first >= 224
+      || (first === 100 && second >= 64 && second <= 127)
+      || (first === 169 && second === 254)
+      || (first === 172 && second >= 16 && second <= 31)
+      || (first === 192 && (second === 0 || second === 168 || (second === 0 && third === 2)))
+      || (first === 198 && (second === 18 || second === 19 || (second === 51 && third === 100)))
+      || (first === 203 && second === 0 && third === 113)) return false;
+    return true;
+  }
+  if (version === 6) {
+    const normalized = address.toLowerCase();
+    if (normalized.startsWith('::ffff:')) return isPublicIp(normalized.slice(7));
+    const first = Number.parseInt(normalized.split(':')[0] || '0', 16);
+    return first >= 0x2000 && first <= 0x3fff && !normalized.startsWith('2001:db8:');
+  }
+  return false;
+}
+
 function safeUrl(raw, base) {
   try {
     const url = base ? new URL(raw, base) : new URL(raw);
@@ -133,13 +155,7 @@ function safeUrl(raw, base) {
     if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.test') || host.endsWith('.invalid')) return undefined;
     if (url.port && !['80','443'].includes(url.port)) return undefined;
     const version = isIP(host);
-    if (version === 4) {
-      const parts = host.split('.').map(Number);
-      if (parts[0] === 0 || parts[0] === 10 || parts[0] === 127 || parts[0] >= 224
-        || (parts[0] === 169 && parts[1] === 254) || (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
-        || (parts[0] === 192 && parts[1] === 168)) return undefined;
-    }
-    if (version === 6 && (host === '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:'))) return undefined;
+    if (version && !isPublicIp(host)) return undefined;
     url.hash = '';
     return url;
   } catch {
@@ -149,10 +165,15 @@ function safeUrl(raw, base) {
 
 async function assertPublicHost(url) {
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  if (isIP(host)) return true;
+  if (isIP(host)) {
+    if (!isPublicIp(host)) throw new Error('The target IP address is private or reserved.');
+    return true;
+  }
   const addresses = await lookup(host, { all: true, verbatim: true });
   if (!addresses.length) throw new Error('The host did not resolve to a public IP address.');
-  for (const item of addresses) if (!safeUrl('http://' + item.address + '/')) throw new Error('The host resolves to a private or reserved IP address.');
+  for (const item of addresses) {
+    if (!isPublicIp(item.address)) throw new Error('The host resolves to a private or reserved IP address.');
+  }
   return true;
 }
 
@@ -486,6 +507,24 @@ async function renderPage(url) {
     const context = await browser.newContext({ userAgent: USER_AGENT, javaScriptEnabled: true });
     const page = await context.newPage();
     page.setDefaultNavigationTimeout(14000);
+    await page.route('**/*', async (route) => {
+      const requested = safeUrl(route.request().url());
+      if (!requested) {
+        await route.abort();
+        return;
+      }
+      try {
+        await assertPublicHost(requested);
+        const robots = await loadRobots(requested.origin);
+        if (!allowedByRobots(requested.pathname, robots)) {
+          await route.abort();
+          return;
+        }
+        await route.continue();
+      } catch {
+        await route.abort();
+      }
+    });
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 14000 });
     await page.waitForTimeout(900);
     const html = await page.content();
