@@ -69,7 +69,9 @@ try {
       noticePeriod: job.noticePeriod,
       employmentType: job.employmentType,
       availabilityStatus: job.availabilityStatus,
+      isOpen: job.isOpen,
       source: job.source,
+      sourceUrl: job.sourceUrl,
       jobUrl: job.jobUrl
     }))
   }, null, 2));
