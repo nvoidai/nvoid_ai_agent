@@ -1,6 +1,7 @@
 const { spawnSync } = require('node:child_process');
 const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
   JOB_BOARD_SITES: string[];
+  SEARCH_ENGINES: Record<string, (query: string, page: number) => string>;
   buildSearchQueries: (profile: Record<string, unknown>) => string[];
   matchesRole: (title: string, description: string, requested: string) => boolean;
   safeUrl: (url: string, base?: string) => URL | undefined;
@@ -156,6 +157,25 @@ describe('Nvoid autonomous public web crawler', () => {
     expect(crawler.allowedByRobots('/jobs/public/123', robots)).toBe(true);
     expect(crawler.allowedByRobots('/jobs/private/123', robots)).toBe(false);
     expect(crawler.allowedByRobots('/about', robots)).toBe(true);
+  });
+
+  it('uses a public search-results page permitted by DuckDuckGo robots rules', () => {
+    const queryUrl = crawler.SEARCH_ENGINES.duckduckgo('Java Developer Bengaluru jobs', 0);
+    const robots = {
+      rules: [
+        { type: 'disallow', path: '/html' },
+        { type: 'disallow', path: '/*?' },
+        { type: 'allow', path: '/?*' }
+      ]
+    };
+    const queryPath = new URL(queryUrl).pathname + new URL(queryUrl).search;
+
+    expect(queryUrl).toContain('https://duckduckgo.com/?q=');
+    expect(queryUrl).not.toContain('/html');
+    expect(crawler.allowedByRobots(queryPath, robots)).toBe(true);
+    expect(crawler.allowedByRobots('/html/?q=java', robots)).toBe(false);
+    expect(crawler.SEARCH_ENGINES).not.toHaveProperty('bing');
+    expect(crawler.SEARCH_ENGINES).not.toHaveProperty('google');
   });
 
   it('does not manufacture compensation or experience values when the posting omits them', () => {
