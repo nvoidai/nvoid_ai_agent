@@ -68,7 +68,8 @@ export function normalizeJob(rawValue: unknown, source: string, profile: JobProf
   const company = getString(raw, COMPANY_KEYS);
   const sourceLabel = getString(raw, ['sourceDomain', 'source']) ?? source;
   const location = getString(raw, LOCATION_KEYS);
-  const jobUrl = normalizeUrl(getString(raw, ['jobUrl', 'job_url', 'externalUrl', 'external_url', 'url', 'link', 'jobLink', 'job_link']));
+  const sourceUrl = normalizeUrl(getString(raw, ['sourceUrl', 'source_url', 'originalUrl', 'original_url', 'externalUrl', 'external_url']));
+  const jobUrl = normalizeUrl(getString(raw, ['jobUrl', 'job_url', 'url', 'link', 'jobLink', 'job_link'])) ?? sourceUrl;
   const applicationUrl = normalizeUrl(getString(raw, ['applicationUrl', 'application_url', 'applyUrl', 'apply_url', 'applyLink', 'apply_link', 'careerUrl', 'career_url', 'job_url_direct', 'jobUrlDirect'])) ?? jobUrl;
   const sourceJobId = getString(raw, ID_KEYS);
   const identity = jobUrl ?? `${source}:${sourceJobId ?? ''}:${title}:${company ?? ''}:${location ?? ''}`;
@@ -86,6 +87,7 @@ export function normalizeJob(rawValue: unknown, source: string, profile: JobProf
     description: getString(raw, DESCRIPTION_KEYS),
     salary: getString(raw, ['salary', 'sal', 'salaryRange', 'salary_range', 'salaryText', 'salary_text', 'compensation', 'payRange', 'pay_range', 'remuneration']),
     jobUrl,
+    sourceUrl: sourceUrl ?? jobUrl,
     applicationUrl,
     employmentType: getString(raw, ['employmentType', 'employment_type', 'jobType', 'job_type', 'type']),
     workMode: getString(raw, ['workMode', 'work_mode', 'workplace', 'workplaceType', 'workplace_type', 'remoteType']) ?? ((raw.remote === true || raw.is_remote === true) ? 'Remote' : ['jobicy', 'remoteok'].includes(source) ? 'Remote' : undefined),
