@@ -90,3 +90,5 @@ describe('Nvoid autonomous public web crawler', () => {
     expect(crawler.extractExperience({}, 'Build scalable Java services for customers')).toBe('');
   });
 });
+
+export {};
