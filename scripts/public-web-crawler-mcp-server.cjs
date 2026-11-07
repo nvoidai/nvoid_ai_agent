@@ -881,6 +881,9 @@ async function discover(profile, requestedLimit, depth) {
   let failures = 0;
   let fetchedSearchPages = 0;
   let rawResults = 0;
+  let rejectedNonJobUrlCount = 0;
+  let rejectedRoleMismatchCount = 0;
+  let duplicateCandidateCount = 0;
   const searchFailureDetails = [];
   const searchPageDiagnostics = [];
   for (const result of searchResults) {
@@ -903,12 +906,24 @@ async function discover(profile, requestedLimit, depth) {
       rendered: Boolean(result.rendered),
       htmlBytes: result.htmlBytes,
       resultCount: result.resultCount ?? result.results.length,
-      pageTitle: result.pageTitle || undefined
+      pageTitle: result.pageTitle || undefined,
+      resultSamples: result.results.slice(0, 5).map((item) => ({
+        title: item.title,
+        url: item.url,
+        description: String(item.description || '').slice(0, 280)
+      }))
     });
     for (const item of result.results) {
-      if (!isJobUrl(item.url, item.title + ' ' + item.description)) continue;
-      if (!matchesRole(item.title, item.description, profile.jobTitle)) continue;
+      if (!isJobUrl(item.url, item.title + ' ' + item.description)) {
+        rejectedNonJobUrlCount += 1;
+        continue;
+      }
+      if (!matchesRole(item.title, item.description, profile.jobTitle)) {
+        rejectedRoleMismatchCount += 1;
+        continue;
+      }
       if (!candidates.has(item.url)) candidates.set(item.url, item);
+      else duplicateCandidateCount += 1;
     }
   }
   const discoveryMs = Date.now() - started;
@@ -953,6 +968,7 @@ async function discover(profile, requestedLimit, depth) {
       searchRequestsPlanned: planned.length, searchPagesFetched: fetchedSearchPages,
       searchRequestsFailed: failures, searchFailureDetails: searchFailureDetails.slice(0, 40),
       searchPageDiagnostics: searchPageDiagnostics.slice(0, 20),
+      rejectedNonJobUrlCount, rejectedRoleMismatchCount, duplicateCandidateCount,
       rawSearchResults: rawResults, uniqueCandidateUrls: candidates.size + linked.size,
       crawlPagesAttempted: reports.length, crawlPagesMatched: outputJobs.length, crawlStatusCounts: statusCounts,
       matchedJobs: allJobs.length, returnedJobs: outputJobs.length, targetCount: requestedLimit,
