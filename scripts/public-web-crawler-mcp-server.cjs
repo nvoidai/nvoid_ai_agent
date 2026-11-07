@@ -228,10 +228,10 @@ function buildSearchQueries(profile) {
     ? 'remote OR worldwide' : places.map((item) => '"' + item + '"').join(' OR ');
   const sites = [
     'linkedin.com/jobs','naukri.com','indeed.com','foundit.in','apna.co','glassdoor.com','wellfound.com/jobs',
-    'cutshort.io','instahyre.com','hirist.com','iimjobs.com','shine.com','internshala.com','freshersworld.com',
-    'workindia.in','ziprecruiter.com','dice.com','builtin.com','jobs.lever.co','boards.greenhouse.io',
+    'cutshort.io','instahyre.com','hirist.com','iimjobs.com','shine.com','jobs.lever.co','boards.greenhouse.io',
     'job-boards.greenhouse.io','jobs.ashbyhq.com','myworkdayjobs.com','jobs.smartrecruiters.com',
-    'jobs.workable.com','jobs.jobvite.com','jobs.icims.com','jobs.teamtailor.com','jobs.recruitee.com'
+    'jobs.workable.com','jobs.jobvite.com','jobs.icims.com','internshala.com','freshersworld.com',
+    'workindia.in','ziprecruiter.com','dice.com','builtin.com','jobs.teamtailor.com','jobs.recruitee.com'
   ];
   const queries = [];
   const add = (value) => { const item = String(value || '').replace(/\s+/g, ' ').trim(); if (item && !queries.includes(item)) queries.push(item); };
