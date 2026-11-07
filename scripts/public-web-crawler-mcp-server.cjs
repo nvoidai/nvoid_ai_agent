@@ -153,7 +153,7 @@ function locationMatch(location, description, url, requested, remote) {
       || new RegExp('\\b' + escaped + '\\s+(?:based|located|eligible|only|remote)\\b').test(descriptionText);
   });
   if (contextualMatch) return true;
-  if (remote && /\\b(worldwide|work from anywhere|remote worldwide|any location|all countries)\\b/.test(descriptionText)) return true;
+  if (remote && /\b(worldwide|work from anywhere|remote worldwide|any location|all countries)\b/.test(descriptionText)) return true;
   return false;
 }
 function safeUrl(raw, base) {
