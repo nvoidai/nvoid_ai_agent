@@ -91,6 +91,18 @@ export interface SearchSourceReport {
   atsJobsFetched?: number;
   atsBoardFailures?: number;
   opportunityTypes?: Record<string, number>;
+  searchRequestsPlanned?: number;
+  searchPagesFetched?: number;
+  searchRequestsFailed?: number;
+  rawSearchResults?: number;
+  uniqueCandidateUrls?: number;
+  crawlPagesAttempted?: number;
+  crawlPagesMatched?: number;
+  crawlStatusCounts?: Record<string, number>;
+  pageReports?: Array<Record<string, unknown>>;
+  moreCandidatesAvailable?: boolean;
+  note?: string;
+  crawlTimingsMs?: { discovery?: number; crawl?: number };
   truncated?: boolean;
 }
 
@@ -660,9 +672,15 @@ function parseSearchReport(result: unknown, serverId: string): SearchSourceRepor
     if (typeof item?.text === 'string') { try { structured = JSON.parse(item.text) as unknown; } catch { return undefined; } }
   }
   if (!structured || typeof structured !== 'object') return undefined;
-  const metadata = (structured as Record<string, unknown>).searchMetadata;
+  const payload = structured as Record<string, unknown>;
+  const metadata = payload.searchMetadata;
   if (!metadata || typeof metadata !== 'object') return undefined;
-  return { serverId, ...(metadata as Omit<SearchSourceReport, 'serverId'>) };
+  const timings = payload.crawlTimingsMs;
+  return {
+    serverId,
+    ...(metadata as Omit<SearchSourceReport, 'serverId'>),
+    ...(timings && typeof timings === 'object' ? { crawlTimingsMs: timings as SearchSourceReport['crawlTimingsMs'] } : {}),
+  };
 }
 
 function resolveSourceId(serverId: string, raw: unknown, toolName?: string): string {
