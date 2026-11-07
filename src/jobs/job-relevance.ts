@@ -68,8 +68,8 @@ function rawRoleEvidence(raw: Record<string, unknown> | undefined): string {
   const nested = raw.raw && typeof raw.raw === 'object' ? raw.raw as Record<string, unknown> : undefined;
   const values = [
     raw.tags, raw.tag, raw.category, raw.categories, raw.parentCategories, raw.parent_categories,
-    raw.role, raw.jobRole, raw.job_role, raw.skills, raw.technology,
-    nested?.tags, nested?.tag, nested?.category, nested?.categories, nested?.parentCategories,
+    raw.role, raw.jobRole, raw.job_role, raw.skills, raw.technology, raw.description, raw.jobDescription, raw.job_description,
+    nested?.description, nested?.jobDescription, nested?.job_description, nested?.tags, nested?.tag, nested?.category, nested?.categories, nested?.parentCategories,
     nested?.parent_categories, nested?.role, nested?.jobRole, nested?.job_role, nested?.skills,
   ];
   return values.map((value) => {
