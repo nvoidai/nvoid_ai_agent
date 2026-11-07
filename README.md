@@ -113,7 +113,7 @@ npm run smoke:test
 
 The smoke test uses the active worker configuration. The crawler reports search-engine pages that failed, job pages blocked by robots.txt, HTTP failures, irrelevant or expired listings, fields extracted, fields not published, and links to the original pages. It never fills missing salary, experience, company, or date values from guesses or search snippets.
 
-The search pages used for URL discovery are ordinary public HTML pages, not provider APIs. Search engines and job sites may still rate-limit or block automated access. Nvoid reports those outcomes; it does not bypass login walls, CAPTCHA, robots rules, or other access controls.
+The discovery source is an ordinary public DuckDuckGo HTML results page, not a provider API. Nvoid checks the complete URL path and query against robots.txt before every request. Bing and Google search-result paths are excluded because their published robots rules disallow automated access. The search engine and job sites may still rate-limit or block automated access. Nvoid reports those outcomes; it does not bypass login walls, CAPTCHA, robots rules, or other access controls.
 
 Synthetic fixture data is available only when the worker is intentionally started with `MCP_SERVERS_CONFIG=./config/mcp-servers.test.json`.
 
@@ -142,7 +142,7 @@ No search API key or third-party job provider credential is required. Add or adj
 
 ```dotenv
 JOB_SEARCH_SOURCE_TIMEOUT_MS=300000
-NVOID_WEB_SEARCH_ENGINES=bing,duckduckgo,google
+NVOID_WEB_SEARCH_ENGINES=duckduckgo
 NVOID_WEB_SEARCH_MAX_QUERIES=58
 NVOID_WEB_SEARCH_PAGES_PER_QUERY=2
 NVOID_WEB_SEARCH_MAX_REQUESTS=180
