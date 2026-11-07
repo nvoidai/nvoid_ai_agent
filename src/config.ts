@@ -2,7 +2,7 @@ try { process.loadEnvFile(".env"); } catch { /* no .env file */ }
 const e = process.env;
 
 export const config = {
-  port: Number(e.PORT ?? 3000),
+  port: Number(e.PORT ?? 3100),
   apiKey: e.API_KEY ?? "change-me",
   dbPath: e.DB_PATH ?? "data/nvoid.db",
   dataDir: e.DATA_DIR ?? "data",
@@ -15,7 +15,6 @@ export const config = {
   closeAfterDays: Number(e.CLOSE_AFTER_DAYS ?? 7),
   maxPagesPerCompany: Number(e.MAX_PAGES_PER_COMPANY ?? 150),
 
-  // public, keyless job-board endpoints that thousands of companies publish. {token} = company slug
   atsUrls: {
     greenhouse: "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true",
     lever: "https://api.lever.co/v0/postings/{token}?mode=json",
