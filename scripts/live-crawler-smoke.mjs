@@ -54,7 +54,7 @@ try {
     throw new Error('The report does not show the robots-permitted public HTML discovery engine.');
   }
   if (report.searchPagesFetched < 1) {
-    throw new Error('No public search-result HTML page could be read. Search failures: ' + (report.searchRequestsFailed ?? 'unknown'));
+    throw new Error('No public search-result HTML page could be read. Search failures: ' + (report.searchRequestsFailed ?? 'unknown') + '. Failure details: ' + JSON.stringify(report.searchFailureDetails ?? []).slice(0, 6000));
   }
   if (report.crawlPagesAttempted < 1) {
     throw new Error('The search page returned no candidate job pages to crawl. Raw results: ' + (report.rawSearchResults ?? 0));
