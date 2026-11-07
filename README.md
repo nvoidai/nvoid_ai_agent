@@ -24,7 +24,7 @@ The search engines are used only as ordinary public-web HTML discovery pages, no
 
 Candidate job discovery, title expansion, page crawling, normalization, relevance matching and ranking run locally in the Nvoid worker. The job-search service does not call an OpenAI-compatible LLM endpoint or any third-party job-data API. The crawler uses ordinary public HTML for discovery and fetches original public job pages directly. Salary, experience and dates remain unknown when the source page does not publish them.
 
-The optional LLM configuration is reserved for separate research and application-writing features; it is not required for finding or ranking jobs. Leave those settings empty when you do not want any hosted model calls.
+The optional model configuration is reserved for local cover-letter drafting; remote and hosted model endpoints are disabled.
 
 ### Runtime connection boundary
 
@@ -36,7 +36,7 @@ The worker loads only the repository-owned `config/mcp-servers.json` file. The c
 - Role and location query expansion, public job-page discovery, career-page link following, and bounded per-domain crawling.
 - Structured extraction from schema.org JobPosting markup, public HTML, and optional Playwright-rendered pages.
 - Per-URL crawl diagnostics with HTTP status, extraction method, fields found/missing, rejection reason, and source-page URL.
-- Normalized job records, deterministic matching, cross-source deduplication, and optional LLM-based reranking.
+- Normalized job records, deterministic local matching and ranking, and duplicate detection across public job sites.
 - One-call run workflow: discover and crawl public job pages, rank extracted results, then enqueue eligible jobs.
 - BullMQ queue backed by Redis, concurrency controls, retained task results, and deterministic IDs to reduce duplicate submissions per user.
 - Playwright career-site workflow with form-field mapping, optional resume upload from a mounted private directory, screenshot artifacts, and CAPTCHA/login/assessment handoff.
@@ -223,7 +223,7 @@ The `limit` is the final distinct result count, capped by `MAX_SEARCH_RESULTS`. 
 }
 ```
 
-This uses the configured Nvoid public-web crawler to discover and read job pages, normalizes and deduplicates the extracted listings, optionally reranks jobs with the LLM, selects jobs at or above `minMatchScore`, and queues up to `applyLimit` eligible jobs. Set `autoSubmit: true` only when you deliberately want submission attempts. `AUTO_SUBMIT_ENABLED=true` is also required.
+This uses the built-in Nvoid public-web crawler to discover and read job pages, normalizes and deduplicates the extracted listings, ranks them locally with deterministic matching, selects jobs at or above `minMatchScore`, and queues up to `applyLimit` eligible jobs. Set `autoSubmit: true` only when you deliberately want submission attempts. `AUTO_SUBMIT_ENABLED=true` is also required.
 
 ### Queue applications separately
 
