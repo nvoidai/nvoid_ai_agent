@@ -272,6 +272,16 @@ function decodeSearchUrl(raw, base) {
     return target ? safeUrl(target) : undefined;
   }
   if (host.includes('duckduckgo.com') && url.searchParams.has('uddg')) return safeUrl(url.searchParams.get('uddg'));
+  if (host.includes('bing.') && url.pathname === '/ck/a') {
+    const encoded = url.searchParams.get('u') || '';
+    const payload = encoded.replace(/^a\d+/, '');
+    if (payload) {
+      try {
+        const target = Buffer.from(payload, 'base64url').toString('utf8');
+        if (/^https?:\/\//i.test(target)) return safeUrl(target);
+      } catch {}
+    }
+  }
   return url;
 }
 
