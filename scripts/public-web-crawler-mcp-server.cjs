@@ -251,7 +251,7 @@ function buildSearchQueries(profile) {
   }
   const skills = [...new Set([...(profile.skills || []), ...(profile.keywords || [])].map(String).map((item) => item.trim()).filter(Boolean))].slice(0, 5);
   if (skills.length) add('"' + role + '" ' + skills.join(' ') + ' ' + place + ' careers');
-  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 32, 4, 64));
+  return queries.slice(0, envInt('NVOID_WEB_SEARCH_MAX_QUERIES', 24, 4, 48));
 }
 
 function decodeSearchUrl(raw, base) {
@@ -525,11 +525,14 @@ async function renderPage(url) {
         await route.abort();
       }
     });
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 14000 });
-    await page.waitForTimeout(900);
-    const html = await page.content();
-    await context.close();
-    return Buffer.byteLength(html, 'utf8') <= MAX_HTML_BYTES ? html : undefined;
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 14000 });
+      await page.waitForTimeout(900);
+      const html = await page.content();
+      return Buffer.byteLength(html, 'utf8') <= MAX_HTML_BYTES ? html : undefined;
+    } finally {
+      await context.close().catch(() => undefined);
+    }
   } catch {
     return undefined;
   }
@@ -692,7 +695,7 @@ async function discover(profile, requestedLimit, depth) {
   const pagesPerQuery = depth === 'deep' ? envInt('NVOID_WEB_SEARCH_PAGES_PER_QUERY', 2, 1, 4) : 1;
   const tasks = [];
   for (let page = 0; page < pagesPerQuery; page += 1) for (const query of queries) for (const engine of engines) tasks.push({ query, engine, page });
-  const planned = tasks.slice(0, envInt('NVOID_WEB_SEARCH_MAX_REQUESTS', 84, 4, 160));
+  const planned = tasks.slice(0, envInt('NVOID_WEB_SEARCH_MAX_REQUESTS', 144, 4, 240));
   const searchResults = await concurrent(planned, envInt('NVOID_WEB_SEARCH_CONCURRENCY', 5, 1, 8),
     (task) => searchEngine(task.engine, task.query, task.page));
   const candidates = new Map();
@@ -710,7 +713,7 @@ async function discover(profile, requestedLimit, depth) {
     }
   }
   const discoveryMs = Date.now() - started;
-  const maxPages = envInt('NVOID_WEB_CRAWL_MAX_PAGES', depth === 'deep' ? 350 : 120, 10, 600);
+  const maxPages = envInt('NVOID_WEB_CRAWL_MAX_PAGES', depth === 'deep' ? 600 : 180, 10, 1000);
   const firstWave = [...candidates.values()].slice(0, maxPages);
   const firstCrawls = await concurrent(firstWave, envInt('NVOID_WEB_CRAWL_CONCURRENCY', 8, 1, 16),
     (candidate) => crawlCandidate(candidate, profile));
