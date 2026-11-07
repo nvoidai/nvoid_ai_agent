@@ -4,7 +4,7 @@ const crawler = require('../../scripts/public-web-crawler-mcp-server.cjs') as {
   safeUrl: (url: string, base?: string) => URL | undefined;
   isJobUrl: (url: string, evidence?: string) => boolean;
   parseSearchHtml: (html: string, engineUrl: string, query: string) => Array<{ url: string; title: string; query: string }>;
-  parsePage: (html: string, url: string) => { title: string; description: string; canonicalUrl: string; postings: Array<Record<string, unknown>> };
+  parsePage: (html: string, url: string) => { title: string; description: string; canonicalUrl: string; postings: Array<Record<string, unknown>>; links: Array<{ url: string; text: string }> };
   allowedByRobots: (path: string, robots: { rules: Array<{ type: string; path: string }> }) => boolean;
   locationMatch: (location: string, description: string, url: string, requested: string, remote: boolean) => boolean;
   extractExperience: (posting: Record<string, unknown>, text: string) => string;
@@ -81,6 +81,14 @@ describe('Nvoid autonomous public web crawler', () => {
     expect(page.postings).toHaveLength(1);
     expect(page.postings[0]).toMatchObject({ title: 'Java Engineer', datePosted: '2026-11-01' });
     expect(crawler.extractExperience(page.postings[0], '')).toBe('3+ years of experience');
+  });
+
+  it('discovers individual posting links embedded in a career-page JobPosting graph', () => {
+    const html = '<html><head><title>Open roles</title></head><body><script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"JobPosting","title":"Java Developer","url":"https://careers.acme.example/jobs/java-1"},{"@type":"JobPosting","title":"Senior Java Engineer","url":{"@id":"https://careers.acme.example/jobs/java-2"}}]}</script></body></html>';
+    const page = crawler.parsePage(html, 'https://careers.acme.example/careers');
+
+    expect(page.links).toContainEqual({ url: 'https://careers.acme.example/jobs/java-1', text: 'Java Developer' });
+    expect(page.links).toContainEqual({ url: 'https://careers.acme.example/jobs/java-2', text: 'Senior Java Engineer' });
   });
 
   it('honours the longest matching robots rule and explicit allow rules', () => {
