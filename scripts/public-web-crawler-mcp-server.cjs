@@ -638,7 +638,10 @@ function parsePage(html, url) {
   };
 }
 
-async function renderPage(url) {
+async function renderPage(url, includeDiagnostics = false) {
+  const blockedRequests = [];
+  const failedRequests = [];
+  const responseFailures = [];
   try {
     const { chromium } = require('playwright');
     if (!browserPromise) browserPromise = chromium.launch({ headless: true, args: ['--no-sandbox','--disable-dev-shm-usage'] });
@@ -646,9 +649,26 @@ async function renderPage(url) {
     const context = await browser.newContext({ userAgent: USER_AGENT, javaScriptEnabled: true });
     const page = await context.newPage();
     page.setDefaultNavigationTimeout(14000);
+    page.on('requestfailed', (request) => {
+      const requested = safeUrl(request.url());
+      if (requested) failedRequests.push({
+        host: requested.hostname,
+        path: requested.pathname,
+        error: String(request.failure()?.errorText || 'Request failed').slice(0, 200)
+      });
+    });
+    page.on('response', (response) => {
+      const requested = safeUrl(response.url());
+      if (requested && response.status() >= 400) responseFailures.push({
+        host: requested.hostname,
+        path: requested.pathname,
+        status: response.status()
+      });
+    });
     await page.route('**/*', async (route) => {
       const requested = safeUrl(route.request().url());
       if (!requested) {
+        blockedRequests.push({ reason: 'unsafe_url' });
         await route.abort();
         return;
       }
@@ -656,24 +676,50 @@ async function renderPage(url) {
         await assertPublicHost(requested);
         const robots = await loadRobots(requested.origin);
         if (!allowedByRobots(requested.pathname + requested.search, robots)) {
+          blockedRequests.push({ host: requested.hostname, path: requested.pathname, reason: 'robots_txt' });
           await route.abort();
           return;
         }
         await route.continue();
-      } catch {
+      } catch (error) {
+        blockedRequests.push({
+          host: requested.hostname,
+          path: requested.pathname,
+          reason: error instanceof Error ? error.message : String(error)
+        });
         await route.abort();
       }
     });
     try {
       await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 14000 });
-      await page.waitForTimeout(900);
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);
+      await page.waitForTimeout(1200);
       const html = await page.content();
-      return Buffer.byteLength(html, 'utf8') <= MAX_HTML_BYTES ? html : undefined;
+      const bounded = Buffer.byteLength(html, 'utf8') <= MAX_HTML_BYTES ? html : undefined;
+      if (!includeDiagnostics) return bounded;
+      const bodyText = await page.locator('body').innerText({ timeout: 2000 }).catch(() => '');
+      return {
+        html: bounded,
+        pageTitle: await page.title().catch(() => ''),
+        bodyPreview: clean(bodyText).slice(0, 700),
+        blockedRequests: blockedRequests.slice(0, 30),
+        failedRequests: failedRequests.slice(0, 30),
+        responseFailures: responseFailures.slice(0, 30)
+      };
     } finally {
       await context.close().catch(() => undefined);
     }
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (!includeDiagnostics) return undefined;
+    return {
+      html: undefined,
+      pageTitle: '',
+      bodyPreview: '',
+      blockedRequests: blockedRequests.slice(0, 30),
+      failedRequests: failedRequests.slice(0, 30),
+      responseFailures: responseFailures.slice(0, 30),
+      error: error instanceof Error ? error.message : String(error)
+    };
   }
 }
 
@@ -843,15 +889,30 @@ async function searchEngine(engine, query, page) {
   let html = response.html;
   let results = parseSearchHtml(html, response.finalUrl, query);
   let rendered = false;
+  let renderDiagnostics;
   if (!results.length) {
-    const renderedHtml = await renderPage(response.finalUrl);
-    if (renderedHtml) {
-      const renderedResults = parseSearchHtml(renderedHtml, response.finalUrl, query);
-      if (renderedResults.length) {
-        html = renderedHtml;
-        results = renderedResults;
-        rendered = true;
-      }
+    const renderedPage = await renderPage(response.finalUrl, true);
+    if (renderedPage?.html) {
+      html = renderedPage.html;
+      const renderedResults = parseSearchHtml(html, response.finalUrl, query);
+      if (renderedResults.length) results = renderedResults;
+      rendered = true;
+      renderDiagnostics = {
+        pageTitle: renderedPage.pageTitle,
+        bodyPreview: renderedPage.bodyPreview,
+        blockedRequests: renderedPage.blockedRequests,
+        failedRequests: renderedPage.failedRequests,
+        responseFailures: renderedPage.responseFailures
+      };
+    } else if (renderedPage) {
+      renderDiagnostics = {
+        pageTitle: renderedPage.pageTitle,
+        bodyPreview: renderedPage.bodyPreview,
+        blockedRequests: renderedPage.blockedRequests,
+        failedRequests: renderedPage.failedRequests,
+        responseFailures: renderedPage.responseFailures,
+        error: renderedPage.error
+      };
     }
   }
 
@@ -864,8 +925,9 @@ async function searchEngine(engine, query, page) {
     htmlBytes: Buffer.byteLength(html, 'utf8'),
     resultCount: results.length,
     resultSample: results.slice(0, 5).map((item) => ({ title: item.title, url: item.url })),
-    pageTitle: parsePage(html, response.finalUrl).title || extractMeta(html, 'title'),
-    responsePreview: clean(html).slice(0, 500)
+    pageTitle: renderDiagnostics?.pageTitle || parsePage(html, response.finalUrl).title || extractMeta(html, 'title'),
+    responsePreview: renderDiagnostics?.bodyPreview || clean(html).slice(0, 500),
+    renderDiagnostics
   };
 }
 
@@ -911,6 +973,7 @@ async function discover(profile, requestedLimit, depth) {
       resultSample: result.resultSample || [],
       pageTitle: result.pageTitle || undefined,
       responsePreview: result.responsePreview || undefined,
+      renderDiagnostics: result.renderDiagnostics,
       resultSamples: result.results.slice(0, 5).map((item) => ({
         title: item.title,
         url: item.url,
