@@ -141,19 +141,19 @@ This mode queues only eligible jobs from the selected sources with `autoSubmit: 
 No search API key or third-party job provider credential is required. Add or adjust these settings in the worker's existing `.env` without overwriting unrelated values, then restart the service:
 
 ```dotenv
-JOB_SEARCH_SOURCE_TIMEOUT_MS=270000
+JOB_SEARCH_SOURCE_TIMEOUT_MS=300000
 NVOID_WEB_SEARCH_ENGINES=bing,duckduckgo,google
-NVOID_WEB_SEARCH_MAX_QUERIES=32
+NVOID_WEB_SEARCH_MAX_QUERIES=24
 NVOID_WEB_SEARCH_PAGES_PER_QUERY=2
-NVOID_WEB_SEARCH_MAX_REQUESTS=84
+NVOID_WEB_SEARCH_MAX_REQUESTS=144
 NVOID_WEB_SEARCH_CONCURRENCY=5
-NVOID_WEB_CRAWL_MAX_PAGES=350
+NVOID_WEB_CRAWL_MAX_PAGES=600
 NVOID_WEB_CRAWL_CONCURRENCY=8
 NVOID_WEB_RENDER_FALLBACK=true
 MAX_SEARCH_RESULTS=1000
 ```
 
-The deep-search mode expands equivalent titles and location aliases, runs bounded searches across the configured public search pages, follows relevant career-page links, crawls up to the configured page budget, and returns up to 1,000 distinct matches. Actual counts depend on what the public search pages reveal and which destination pages allow crawling. Raising a limit does not create additional listings that are not publicly discoverable.
+The deep-search mode expands equivalent titles and location aliases, runs bounded searches across the configured public search pages, follows relevant career-page links, crawls up to the configured page budget (600 pages by default in deep mode), and returns up to 1,000 distinct matches. Actual counts depend on what the public search pages reveal and which destination pages allow crawling. Raising a limit does not create additional listings that are not publicly discoverable.
 
 Each entry in `searchReport[0].pageReports` contains the discovered URL, search query, HTTP status, crawl status, extraction method, extracted fields, missing fields, failure reason, and crawl duration. `searchReport[0].crawlStatusCounts` provides the aggregate breakdown. A matched page's application status is marked unverified unless the page itself provides reliable closed/expired evidence.
 
