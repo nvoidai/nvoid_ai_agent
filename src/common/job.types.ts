@@ -45,6 +45,9 @@ export interface NormalizedJob {
   salaryCurrency?: string;
   postedAt?: string;
   experience?: string;
+  noticePeriod?: string;
+  availabilityStatus?: string;
+  isOpen?: boolean;
   matchScore: number;
   matchReasons: string[];
   raw?: Record<string, unknown>;
