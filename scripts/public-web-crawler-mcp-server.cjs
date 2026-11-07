@@ -298,7 +298,11 @@ function buildSearchQueries(profile) {
   add('"' + exactRole + '" ' + place + ' careers OR openings OR vacancies');
   add('inurl:jobs "' + exactRole + '" ' + place);
   add('inurl:careers "' + exactRole + '" ' + place);
-  for (const site of JOB_BOARD_SITES) add('site:' + site + ' "' + role + '" ' + place);
+  const requestedCountry = country(location);
+  const targetedSites = requestedCountry
+    ? JOB_SITE_CATALOG.filter((group) => group.country === requestedCountry || group.country === 'Global / Remote').flatMap((group) => group.sites.map((site) => site.domain))
+    : JOB_BOARD_SITES;
+  for (const site of targetedSites) add('site:' + site + ' "' + role + '" ' + place);
   for (const title of roles.slice(1, 4)) add('"' + title + '" ' + place + ' jobs');
   add('"' + role + '" ' + place + ' company careers apply now');
   add('"' + role + '" ' + place + ' hiring company job opening');
