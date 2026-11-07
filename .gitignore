@@ -1,10 +1,5 @@
-node_modules/
-dist/
-coverage/
-playwright-report/
-test-results/
-artifacts/
-*.log
-.DS_Store
-/private-resumes/
-/artifacts/
+node_modules
+dist
+data/*.db*
+data/outbox
+data/proofs
