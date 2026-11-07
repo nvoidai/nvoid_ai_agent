@@ -649,7 +649,7 @@ async function renderPage(url) {
       try {
         await assertPublicHost(requested);
         const robots = await loadRobots(requested.origin);
-        if (!allowedByRobots(requested.pathname, robots)) {
+        if (!allowedByRobots(requested.pathname + requested.search, robots)) {
           await route.abort();
           return;
         }
