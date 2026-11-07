@@ -32,7 +32,7 @@ The worker loads only the repository-owned `config/mcp-servers.json` file. The c
 
 ## Features
 
-- Multi-source job discovery through seven free public MCP connectors plus Nvoid's local stdio crawler.
+- Multi-source job discovery through nine free public MCP connectors plus Nvoid's local stdio crawler.
 - Country-aware discovery targets across 80 job sites, role/location query expansion, career-page link following, and bounded per-domain crawling.
 - Structured extraction from schema.org JobPosting markup, public HTML, and optional Playwright-rendered pages.
 - Per-URL crawl diagnostics with HTTP status, extraction method, fields found/missing, rejection reason, and source-page URL.
@@ -49,12 +49,12 @@ The worker loads only the repository-owned `config/mcp-servers.json` file. The c
 
 - Node.js 22+
 - Redis 7+
-- No third-party job-data API, aggregator feed, or remote job-search MCP is required
+- No paid job-data API key is required for the nine configured public MCP endpoints; those remote services still remain independent third-party sources
 - Chromium for Playwright (`npx playwright install chromium`)
 
 ## Local development
 
-Use Node.js 22+, Redis 7+, and Chromium for browser workflows. The default config enables only the local Nvoid public-web crawler. It requires no job-board credentials or search API key. Keep `AUTO_SUBMIT_ENABLED=false` while testing.
+Use Node.js 22+, Redis 7+, and Chromium for browser workflows. The default config enables the local Nvoid crawler and nine public remote MCP search sources. The configured public search tools require no API keys. Keep `AUTO_SUBMIT_ENABLED=false` while testing.
 
 Create `.env` only if it does not already exist, then set a private `AGENT_API_KEY`:
 
@@ -76,7 +76,7 @@ The API listens on port `3100` by default. Health is available without an API ke
 
 ### Run live public job-page discovery
 
-The default and only job-search source is the built-in Nvoid public-web crawler. It plans role/location searches, discovers relevant public listing URLs, reads the public pages directly, extracts the fields actually present on each page, and records a diagnostic for every URL. It does not call job-board data APIs, aggregator feeds, paid scraper actors, Serper, Adzuna, Jooble, or JobSpy.
+The search pipeline executes each connected public MCP search tool and the built-in Nvoid crawler for the supplied job title and location. It normalizes, matches and deduplicates results locally, then fetches supported job-detail tools for up to five leading records per source. The crawler separately discovers original public listing URLs from the country-aware site catalogue and reads permitted pages directly. A failed source does not silently become a successful source; its connection or search error is returned in diagnostics.
 
 Run the worker and then:
 
@@ -86,7 +86,7 @@ npm run smoke:test
 
 The smoke test uses the active worker configuration. The crawler reports search-engine pages that failed, job pages blocked by robots.txt, HTTP failures, irrelevant or expired listings, fields extracted, fields not published, and links to the original pages. It never fills missing salary, experience, company, or date values from guesses or search snippets.
 
-The discovery source is an ordinary public DuckDuckGo HTML results page, not a provider API. Nvoid checks the complete URL path and query against robots.txt before every request. Bing and Google search-result paths are excluded because their published robots rules disallow automated access. The search engine and job sites may still rate-limit or block automated access. Nvoid reports those outcomes; it does not bypass login walls, CAPTCHA, robots rules, or other access controls.
+For the local crawler, DuckDuckGo is only a public HTML URL-discovery route; it is not the only source of job data. The crawler checks complete URL paths and queries against robots.txt before every request. Bing and Google search-result paths remain excluded because their published robots rules disallow automated access. Search engines and job sites may still rate-limit or block automated access. Nvoid reports those outcomes and does not bypass login walls, CAPTCHA, robots rules, or other access controls.
 
 ### Docker quick start
 
