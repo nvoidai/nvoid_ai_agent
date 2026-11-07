@@ -35,8 +35,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Verify crawler-only job discovery configuration
-        run: node -e 'const sources = require("./config/mcp-servers.json"); if (sources.length !== 1 || sources[0].id !== "public-web-crawler" || sources[0].enabled !== true || sources[0].jobSearch.tool !== "search_public_jobs" || sources[0].transport !== "stdio") process.exit(1); console.log("Only Nvoid local public-web crawler is enabled for job discovery")'
+      - name: Verify free MCP sources and country-wise job-site catalogue
+        run: node -e 'const sources = require("./config/mcp-servers.json"); const crawler = sources.find((source) => source.id === "public-web-crawler"); const remote = sources.filter((source) => source.enabled && source.transport === "http" && source.url?.startsWith("https://")); const groups = require("./config/job-sites.json"); const sites = groups.flatMap((group) => group.sites); const unique = new Set(sites.map((site) => site.domain)); if (!crawler || !crawler.enabled || crawler.transport !== "stdio" || crawler.jobSearch?.tool !== "search_public_jobs" || remote.length < 6 || sites.length < 40 || sites.length > 80 || unique.size !== sites.length) process.exit(1); console.log(JSON.stringify({ freePublicMcpSources: remote.map((source) => source.id), countries: groups.map((group) => group.country), jobSites: sites.length }));'
       - run: node --check scripts/public-web-crawler-mcp-server.cjs
       - run: node --check scripts/live-crawler-smoke.mjs
       - run: npm run lint:types
@@ -44,7 +44,7 @@ jobs:
       - run: npm run build
       - name: Install Chromium for autonomous public-web rendering
         run: npx playwright install --with-deps chromium
-      - name: Verify live public-web crawling with no job-data API
+      - name: Verify live multi-source job discovery
         shell: bash
         run: |
           set -euo pipefail
