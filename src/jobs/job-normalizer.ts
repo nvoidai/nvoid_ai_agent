@@ -7,8 +7,8 @@ const URL_KEYS = ['applicationUrl', 'application_url', 'applyUrl', 'apply_url', 
 const ID_KEYS = ['id', 'jobId', 'job_id', 'jobKey', 'job_key', 'key', 'slug', 'externalId', 'external_id', 'job_uuid'];
 const LOCATION_KEYS = ['location', 'jobLocation', 'job_location', 'jobGeo', 'job_geo', 'locationRestrictions', 'location_restrictions', 'allowedCountries', 'allowed_countries', 'eligibleLocations', 'eligible_locations', 'city', 'locations', 'address', 'region', 'loc'];
 const DESCRIPTION_KEYS = ['description', 'jobDescription', 'job_description', 'excerpt', 'jobExcerpt', 'job_excerpt', 'shortDescription', 'short_description', 'summary', 'details', 'snippet'];
-const SALARY_MIN_KEYS = ['salaryMin', 'salary_min', 'minSalary', 'min_salary', 'salary_from', 'minimumSalary', 'min_amount'];
-const SALARY_MAX_KEYS = ['salaryMax', 'salary_max', 'maxSalary', 'max_salary', 'salary_to', 'maximumSalary', 'max_amount'];
+const SALARY_MIN_KEYS = ['salaryMin', 'salary_min', 'salary_min_usd', 'minSalary', 'min_salary', 'salary_from', 'minimumSalary', 'min_amount'];
+const SALARY_MAX_KEYS = ['salaryMax', 'salary_max', 'salary_max_usd', 'maxSalary', 'max_salary', 'salary_to', 'maximumSalary', 'max_amount'];
 const POSTED_KEYS = ['postedAt', 'posted_at', 'posted', 'postedDate', 'posted_date', 'datePosted', 'date_posted', 'createdAt', 'created_at', 'publishedAt', 'published_at', 'pubDate', 'pub_date', 'date', 'epoch', 'age'];
 
 export function parseMcpJobResult(result: unknown): unknown[] {
@@ -37,6 +37,17 @@ function collectCandidates(value: unknown, records: unknown[], depth: number): v
   }
   if (typeof value !== 'object') return;
   const object = value as Record<string, unknown>;
+  const jobAd = object.job_ad && typeof object.job_ad === 'object' && !Array.isArray(object.job_ad)
+    ? object.job_ad as Record<string, unknown>
+    : undefined;
+  if (jobAd) {
+    const flattened = { ...jobAd, ...object };
+    const flattenedKeys = Object.keys(flattened).map((key) => key.toLowerCase());
+    if (flattenedKeys.some((key) => TITLE_KEYS.map((item) => item.toLowerCase()).includes(key))) {
+      records.push(flattened);
+      return;
+    }
+  }
   const normalizedKeys = Object.keys(object).map((key) => key.toLowerCase());
   if (normalizedKeys.some((key) => TITLE_KEYS.map((item) => item.toLowerCase()).includes(key))) {
     records.push(object);
@@ -61,20 +72,30 @@ function collectCandidates(value: unknown, records: unknown[], depth: number): v
 
 export function normalizeJob(rawValue: unknown, source: string, profile: JobProfile): NormalizedJob | undefined {
   if (!rawValue || typeof rawValue !== 'object' || Array.isArray(rawValue)) return undefined;
-  const raw = rawValue as Record<string, unknown>;
+  const original = rawValue as Record<string, unknown>;
+  const nestedJobAd = original.job_ad && typeof original.job_ad === 'object' && !Array.isArray(original.job_ad)
+    ? original.job_ad as Record<string, unknown>
+    : undefined;
+  const raw = nestedJobAd ? { ...nestedJobAd, ...original } : original;
   const title = getString(raw, TITLE_KEYS);
   if (!title) return undefined;
 
   const company = getString(raw, COMPANY_KEYS);
   const sourceLabel = getString(raw, ['sourceDomain', 'source']) ?? source;
   const location = getString(raw, LOCATION_KEYS);
-  const sourceUrl = normalizeUrl(getString(raw, ['sourceUrl', 'source_url', 'originalUrl', 'original_url', 'externalUrl', 'external_url']));
-  const jobUrl = normalizeUrl(getString(raw, ['jobUrl', 'job_url', 'url', 'link', 'jobLink', 'job_link'])) ?? sourceUrl;
+  const sourceUrl = normalizeUrl(getString(raw, ['sourceUrl', 'source_url', 'originalUrl', 'original_url', 'postingUrl', 'posting_url', 'externalUrl', 'external_url']));
+  const jobUrl = normalizeUrl(getString(raw, ['jobUrl', 'job_url', 'postingUrl', 'posting_url', 'url', 'link', 'jobLink', 'job_link'])) ?? sourceUrl;
   const applicationUrl = normalizeUrl(getString(raw, ['applicationUrl', 'application_url', 'applyUrl', 'apply_url', 'applyLink', 'apply_link', 'careerUrl', 'career_url', 'job_url_direct', 'jobUrlDirect'])) ?? jobUrl;
   const sourceJobId = getString(raw, ID_KEYS);
   const identity = jobUrl ?? `${source}:${sourceJobId ?? ''}:${title}:${company ?? ''}:${location ?? ''}`;
   const id = createHash('sha256').update(identity.toLowerCase()).digest('hex').slice(0, 32);
   const { score, reasons } = calculateMatchScore(raw, title, location, profile);
+  const pay = raw.pay && typeof raw.pay === 'object' && !Array.isArray(raw.pay) ? raw.pay as Record<string, unknown> : {};
+  const salaryMin = getNumber(raw, SALARY_MIN_KEYS) ?? getNumber(pay, ['min', 'minimum', 'min_amount']);
+  const salaryMax = getNumber(raw, SALARY_MAX_KEYS) ?? getNumber(pay, ['max', 'maximum', 'max_amount']);
+  const salaryCurrency = getString(raw, ['salaryCurrency', 'salary_currency', 'currency']) ?? getString(pay, ['currency']);
+  const salary = getString(raw, ['salary', 'sal', 'salaryRange', 'salary_range', 'salaryText', 'salary_text', 'compensation', 'payRange', 'pay_range', 'remuneration'])
+    ?? formatSalary(salaryMin, salaryMax, salaryCurrency, getString(pay, ['period', 'pay_period']));
 
   return {
     id,
@@ -85,24 +106,25 @@ export function normalizeJob(rawValue: unknown, source: string, profile: JobProf
     location,
     country: getString(raw, ['country', 'countryName', 'country_name']),
     description: getString(raw, DESCRIPTION_KEYS),
-    salary: getString(raw, ['salary', 'sal', 'salaryRange', 'salary_range', 'salaryText', 'salary_text', 'compensation', 'payRange', 'pay_range', 'remuneration']),
+    salary,
     jobUrl,
     sourceUrl: sourceUrl ?? jobUrl,
     applicationUrl,
     employmentType: getString(raw, ['employmentType', 'employment_type', 'jobType', 'job_type', 'type']),
-    workMode: getString(raw, ['workMode', 'work_mode', 'workplace', 'workplaceType', 'workplace_type', 'remoteType']) ?? ((raw.remote === true || raw.is_remote === true) ? 'Remote' : ['jobicy', 'remoteok'].includes(source) ? 'Remote' : undefined),
-    salaryMin: getNumber(raw, SALARY_MIN_KEYS),
-    salaryMax: getNumber(raw, SALARY_MAX_KEYS),
-    salaryCurrency: getString(raw, ['salaryCurrency', 'salary_currency', 'currency']),
+    workMode: getString(raw, ['workMode', 'work_mode', 'workplace', 'workplaceType', 'workplace_type', 'work_arrangement', 'remoteType', 'remote_type']) ?? ((raw.remote === true || raw.is_remote === true) ? 'Remote' : ['jobicy', 'remoteok'].includes(source) ? 'Remote' : undefined),
+    salaryMin,
+    salaryMax,
+    salaryCurrency,
     postedAt: getString(raw, POSTED_KEYS),
     experience: getString(raw, ['experience', 'experienceLevel', 'experience_level', 'jobLevel', 'job_level', 'yearsExperience', 'years_of_experience', 'experienceRange', 'experience_range', 'experience_level', 'seniorityLevel', 'seniority_level']),
     noticePeriod: getString(raw, ['noticePeriod', 'notice_period', 'notice', 'servingNoticePeriod', 'serving_notice_period']),
-    availabilityStatus: getString(raw, ['availabilityStatus', 'availability_status', 'jobStatus', 'job_status', 'status']),
+    availabilityStatus: getString(raw, ['availabilityStatus', 'availability_status', 'jobStatus', 'job_status', 'postingStatus', 'posting_status', 'status']),
     isOpen: typeof raw.isOpen === 'boolean' ? raw.isOpen
       : typeof raw.is_open === 'boolean' ? raw.is_open
+        : typeof raw.active === 'boolean' ? raw.active
         : typeof raw.closed === 'boolean' ? !raw.closed
           : typeof raw.expired === 'boolean' ? !raw.expired
-            : /^(closed|expired|filled|inactive|closed_or_expired)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.status ?? '')) ? false
+            : /^(closed|expired|filled|inactive|closed_or_expired)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.posting_status ?? raw.status ?? '')) ? false
               : /^(open|active|published|accepting applications)$/i.test(String(raw.availabilityStatus ?? raw.availability_status ?? raw.status ?? '')) ? true
                 : undefined,
     matchScore: score,
@@ -158,6 +180,14 @@ export function calculateMatchScore(raw: Record<string, unknown>, title: string,
   }
   if (profile.salaryMax !== undefined && rawSalaryMin !== undefined && rawSalaryMin <= profile.salaryMax) score += 5;
   return { score: Math.max(0, Math.min(100, score)), reasons };
+}
+
+function formatSalary(min?: number, max?: number, currency?: string, period?: string): string | undefined {
+  if (min === undefined && max === undefined) return undefined;
+  const amount = min !== undefined && max !== undefined
+    ? `${min.toLocaleString('en-US')}–${max.toLocaleString('en-US')}`
+    : (min ?? max)?.toLocaleString('en-US');
+  return [currency, amount, period].filter(Boolean).join(' ');
 }
 
 function getString(record: Record<string, unknown>, keys: string[]): string | undefined {
