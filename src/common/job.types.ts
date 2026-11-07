@@ -37,6 +37,7 @@ export interface NormalizedJob {
   description?: string;
   salary?: string;
   jobUrl?: string;
+  sourceUrl?: string;
   applicationUrl?: string;
   employmentType?: string;
   workMode?: string;
