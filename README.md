@@ -20,9 +20,11 @@ Every discovered URL receives a diagnostic record with the original URL, search 
 
 The search engines are used only as ordinary public-web HTML discovery pages, not as job-data APIs. Those sites and job destinations may throttle or block automated access. Nvoid honours robots rules, applies per-host throttling, and does not bypass login walls, CAPTCHA, paywalls or other access controls. Results depend on the publicly discoverable pages and their access rules; a configured page/result limit is a ceiling, not a promise of a fixed number of jobs.
 
-### Optional local model
+### No hosted AI or job-data API in candidate job discovery
 
-Job discovery, page crawling and extraction work without an LLM. An OpenAI-compatible model can optionally expand title variants or help rank already extracted jobs. For a no-hosted-provider setup, leave the LLM endpoint unset or point it to a model hosted on your own infrastructure. A model never creates job records or fills in details the source page does not contain.
+Candidate job discovery, title expansion, page crawling, normalization, relevance matching and ranking run locally in the Nvoid worker. The job-search service does not call an OpenAI-compatible LLM endpoint or any third-party job-data API. The crawler uses ordinary public HTML for discovery and fetches original public job pages directly. Salary, experience and dates remain unknown when the source page does not publish them.
+
+The optional LLM configuration is reserved for separate research and application-writing features; it is not required for finding or ranking jobs. Leave those settings empty when you do not want any hosted model calls.
 
 ### Separate research and application workflows
 
