@@ -913,9 +913,12 @@ export function inferArguments(schemaValue: unknown, profile: JobProfile, limit:
     const description = metadata.description ?? '';
     let value: unknown;
     if (/^(q|kw|query|querytext|keyword|keywords|search|searchtext|searchterm|searchquery|term|jobtitle|title|position|role|job|jobname)$/.test(compact)) {
+      const roleQuery = [profile.jobTitle, ...(profile.keywords ?? [])].filter(Boolean).join(' ');
+      const roleOnlyField = /^(jobtitle|title|position|role|job|jobname)$/.test(compact);
+      const requestedLocation = profile.location?.trim();
       value = /s$/.test(compact) && metadata.type === 'array'
         ? [profile.jobTitle, ...(profile.keywords ?? [])]
-        : [profile.jobTitle, ...(profile.keywords ?? [])].filter(Boolean).join(' ');
+        : [roleQuery, ...(!roleOnlyField && requestedLocation ? [requestedLocation] : [])].filter(Boolean).join(' in ');
     } else if (/^(loc|location|locationname|city|cityname|geo|geography|place|joblocation|preferredlocation)$/.test(compact)) {
       const country = inferCountry(profile);
       const isCityField = /^(city|cityname)$/.test(compact);
