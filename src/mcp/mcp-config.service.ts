@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { McpServerConfig } from '../config/mcp-config.types';
@@ -9,10 +8,8 @@ export class McpConfigService {
   private readonly logger = new Logger(McpConfigService.name);
   private servers: McpServerConfig[] = [];
 
-  constructor(private readonly configService: ConfigService) {}
-
   load(): McpServerConfig[] {
-    const configPath = resolve(process.cwd(), this.configService.get<string>('mcpServersConfig', './config/mcp-servers.json'));
+    const configPath = resolve(process.cwd(), './config/mcp-servers.json');
     if (!existsSync(configPath)) {
       this.logger.warn(`MCP configuration file not found at ${configPath}; no MCP servers will be connected.`);
       this.servers = [];
@@ -60,18 +57,14 @@ export class McpConfigService {
     const id = entry.id;
     const name = entry.name;
     const transport = entry.transport;
-    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(id)) {
-      throw new Error(`MCP config entry ${index} has an invalid id.`);
+    if (id !== 'public-web-crawler') {
+      throw new Error('Only the Nvoid-owned public-web crawler is permitted in the MCP runtime configuration.');
     }
-    if (typeof name !== 'string' || !name.trim()) throw new Error(`MCP server ${id} requires a name.`);
-    if (!['http', 'sse', 'stdio'].includes(String(transport))) {
-      throw new Error(`MCP server ${id} transport must be http, sse, or stdio.`);
+    if (transport !== 'stdio' || entry.command !== 'node') {
+      throw new Error('The public-web crawler must run as a local Node.js stdio process. Remote HTTP and SSE MCP endpoints are disabled.');
     }
-    if (entry.enabled === true && (transport === 'http' || transport === 'sse') && typeof entry.url !== 'string') {
-      throw new Error(`Enabled HTTP MCP server ${id} requires a url.`);
-    }
-    if (entry.enabled === true && transport === 'stdio' && typeof entry.command !== 'string') {
-      throw new Error(`Enabled stdio MCP server ${id} requires a command.`);
+    if (!Array.isArray(entry.args) || entry.args.length !== 1 || entry.args[0] !== './scripts/public-web-crawler-mcp-server.cjs') {
+      throw new Error('The public-web crawler command is fixed to the repository-owned crawler script.');
     }
     return entry as unknown as McpServerConfig;
   }
