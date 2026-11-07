@@ -62,6 +62,16 @@ describe('Nvoid autonomous public web crawler', () => {
     });
   });
 
+  it('resolves Bing public search redirect links to original job pages', () => {
+    const target = 'https://careers.acme.example/jobs/java-developer';
+    const encoded = Buffer.from(target).toString('base64url');
+    const html = '<a href="https://www.bing.com/ck/a?u=a1' + encoded + '">Java Developer - Acme</a>';
+    const results = crawler.parseSearchHtml(html, 'https://www.bing.com/search?q=java', 'Java Developer');
+
+    expect(results).toHaveLength(1);
+    expect(results[0].url).toBe(target);
+  });
+
   it('extracts schema.org JobPosting content and canonical URLs from the employer page', () => {
     const html = '<html><head><title>Java Engineer - Acme</title><link rel="canonical" href="https://careers.acme.example/jobs/123"><meta name="description" content="Java role in Bengaluru"></head><body><h1>Java Engineer</h1><script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting","title":"Java Engineer","hiringOrganization":{"@type":"Organization","name":"Acme"},"jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Bengaluru","addressCountry":"India"}},"description":"Build Java services","datePosted":"2026-11-01","experienceRequirements":"3+ years of experience"}</script></body></html>';
     const page = crawler.parsePage(html, 'https://careers.acme.example/jobs/123');
