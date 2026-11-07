@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, development]
+    branches: [main, development, testing]
   pull_request:
     branches: [main, development]
 
@@ -32,6 +32,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: node --check scripts/public-web-crawler-mcp-server.cjs
       - run: node --check scripts/remoteok-mcp-server.cjs
       - run: node --check scripts/public-job-boards-mcp-server.cjs
       - run: node --check scripts/search-engine-jobs-mcp-server.cjs
