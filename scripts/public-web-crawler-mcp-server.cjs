@@ -791,7 +791,7 @@ async function concurrent(items, concurrency, action) {
 async function searchEngine(engine, query, page) {
   const url = SEARCH_ENGINES[engine](query, page);
   const response = await fetchHtml(url, { checkRobots: true, timeoutMs: 12000 });
-  if (!response.ok) return { results: [], error: response.error, status: response.status };
+  if (!response.ok) return { results: [], error: response.error, status: response.status, engine, query };
   return { results: parseSearchHtml(response.html, response.finalUrl, query).map((item) => ({ ...item, engine })), status: response.status };
 }
 
@@ -810,8 +810,18 @@ async function discover(profile, requestedLimit, depth) {
   let failures = 0;
   let fetchedSearchPages = 0;
   let rawResults = 0;
+  const searchFailureDetails = [];
   for (const result of searchResults) {
-    if (!result || result.error) { failures += 1; continue; }
+    if (!result || result.error) {
+      failures += 1;
+      if (result) searchFailureDetails.push({
+        engine: result.engine,
+        query: result.query,
+        status: result.status || 0,
+        error: String(result.error || 'Unknown search request failure').slice(0, 500)
+      });
+      continue;
+    }
     fetchedSearchPages += 1;
     rawResults += result.results.length;
     for (const item of result.results) {
@@ -860,7 +870,8 @@ async function discover(profile, requestedLimit, depth) {
       mode: 'Public search-page discovery followed by direct public job-page crawling; no third-party job-data APIs',
       depth, queryCount: queries.length, jobBoardSitesTargeted: JOB_BOARD_SITES, searchEnginesUsed: engines,
       searchRequestsPlanned: planned.length, searchPagesFetched: fetchedSearchPages,
-      searchRequestsFailed: failures, rawSearchResults: rawResults, uniqueCandidateUrls: candidates.size + linked.size,
+      searchRequestsFailed: failures, searchFailureDetails: searchFailureDetails.slice(0, 40),
+      rawSearchResults: rawResults, uniqueCandidateUrls: candidates.size + linked.size,
       crawlPagesAttempted: reports.length, crawlPagesMatched: outputJobs.length, crawlStatusCounts: statusCounts,
       matchedJobs: allJobs.length, returnedJobs: outputJobs.length, targetCount: requestedLimit,
       reachedRequestedLimit: outputJobs.length >= requestedLimit,
