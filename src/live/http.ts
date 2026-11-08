@@ -19,9 +19,17 @@ liveRoutes.get("/live", (req, res) => {
 
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
   const ctl = new AbortController();
-  req.on("close", () => ctl.abort());
-  const beat = setInterval(() => res.write(": ping\n\n"), 15_000);
-  liveSearch(params, (e) => res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`), ctl.signal)
-    .catch((e) => res.write(`event: error\ndata: ${JSON.stringify({ type: "error", error: String(e?.message ?? e) })}\n\n`))
-    .finally(() => { clearInterval(beat); res.end(); });
+  const beat = setInterval(() => {
+    if (!res.writableEnded) res.write(": ping\n\n");
+  }, 15_000);
+  res.on("close", () => {
+    if (!res.writableEnded) ctl.abort();
+  });
+  liveSearch(params, (e) => {
+    if (!res.writableEnded) res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+  }, ctl.signal)
+    .catch((e) => {
+      if (!res.writableEnded) res.write(`event: error\ndata: ${JSON.stringify({ type: "error", error: String(e?.message ?? e) })}\n\n`);
+    })
+    .finally(() => { clearInterval(beat); if (!res.writableEnded) res.end(); });
 });
