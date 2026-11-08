@@ -111,6 +111,64 @@ export function candidateJobs(ftsQuery: string, limit = 5000): Job[] {
      WHERE jobs_fts MATCH ? AND j.status='open' ORDER BY bm25(jobs_fts, 10, 2, 1) LIMIT ?`, ftsQuery, limit,
   ).map(rowToJob);
 }
+
+/** Browse the open company index with the filters used by the web catalogue. */
+export function browseJobs(filters: {
+  page?: number;
+  limit?: number;
+  query?: string;
+  location?: string;
+  company?: string;
+  provider?: string;
+  remote?: boolean;
+  sort?: string;
+}) {
+  const page = Math.min(100000, Math.max(1, Math.trunc(filters.page ?? 1)));
+  const limit = Math.min(100, Math.max(1, Math.trunc(filters.limit ?? 24)));
+  const where = ["status='open'"];
+  const values: (string | number)[] = [];
+  const addLike = (column: string, value?: string) => {
+    const text = value?.trim().slice(0, 180);
+    if (!text) return;
+    where.push(`${column} LIKE ?`);
+    values.push(`%${text}%`);
+  };
+
+  const query = filters.query?.trim().slice(0, 180);
+  if (query) {
+    where.push("(title LIKE ? OR company LIKE ? OR description LIKE ?)");
+    values.push(`%${query}%`, `%${query}%`, `%${query}%`);
+  }
+  if (filters.location?.trim()) {
+    where.push("(location LIKE ? OR cities LIKE ?)");
+    values.push(`%${filters.location.trim().slice(0, 120)}%`, `%${filters.location.trim().slice(0, 120)}%`);
+  }
+  addLike("company", filters.company);
+  if (filters.provider?.trim()) {
+    where.push("LOWER(provider)=LOWER(?)");
+    values.push(filters.provider.trim().slice(0, 80));
+  }
+  if (filters.remote !== undefined) {
+    where.push("remote=?");
+    values.push(filters.remote ? 1 : 0);
+  }
+
+  const clause = where.join(" AND ");
+  const total = Number(one(`SELECT COUNT(*) n FROM jobs WHERE ${clause}`, ...values)?.n ?? 0);
+  const order = filters.sort === "title"
+    ? "LOWER(title) ASC"
+    : filters.sort === "company"
+      ? "LOWER(company) ASC, LOWER(title) ASC"
+      : "COALESCE(NULLIF(posted_at,''), first_seen) DESC, first_seen DESC";
+  const jobs = rows(
+    `SELECT * FROM jobs WHERE ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    ...values,
+    limit,
+    (page - 1) * limit,
+  ).map(rowToJob);
+
+  return { total, page, limit, jobs };
+}
 export const poolSize = (): number => one("SELECT COUNT(*) n FROM jobs WHERE status='open'").n;
 export function stats() {
   return {
