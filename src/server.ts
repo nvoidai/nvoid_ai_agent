@@ -3,8 +3,12 @@ import { autoApply } from "./agent.js";
 import { CandidateSchema, rankCandidates } from "./candidates.js";
 import { config } from "./config.js";
 import { crawlDue } from "./crawl/crawler.js";
-import { allProfiles, browseJobs, canonicalUrl, closeJob, getJob, getProfile, jobIdFor, listApplications, listCompanies, saveProfile, stats, upsertCompany, upsertJob } from "./db.js";
+import { allProfiles, canonicalUrl, closeJob, getJob, getProfile, jobIdFor, listApplications, listCompanies, saveProfile, stats, upsertCompany, upsertJob } from "./db.js";
 import { seedCompanies } from "./discover.js";
+import { syncFromFile } from "./sync.js";
+import http from "node:http";
+import { liveRoutes } from "./live/http.js";
+import { attachLive } from "./live/ws.js";
 import { ProfileSchema } from "./profile.js";
 import { sendRecommendations } from "./recommend.js";
 import { searchJobs } from "./search.js";
@@ -12,6 +16,7 @@ import { searchJobs } from "./search.js";
 const app = express();
 app.use(express.json({ limit: "5mb" }));
 app.get("/health", (_req, res) => res.json({ ok: true, ...stats() }));
+app.use(liveRoutes); // live search authenticates itself (short-lived token) so browsers never hold the API key
 app.use((req, res, next) => (req.header("x-api-key") === config.apiKey ? next() : res.status(401).json({ error: "unauthorized" })));
 
 const wrap = (fn: express.RequestHandler): express.RequestHandler => (req, res, next) => Promise.resolve(fn(req, res, next)).catch((e) => res.status(500).json({ error: String(e.message ?? e) }));
@@ -24,20 +29,6 @@ app.get("/search", (req, res) => {
     title, city: req.query.city ? String(req.query.city) : undefined, page: Number(req.query.page ?? 1), limit: Number(req.query.limit ?? 20),
     includeRemote: req.query.remote !== "false", source: req.query.source as any,
     experienceYears: req.query.experience !== undefined ? Number(req.query.experience) : undefined, minScore: Number(req.query.minScore ?? 0),
-  }));
-});
-app.get("/jobs", (req, res) => {
-  const remoteValue = req.query.remote;
-  const sortValue = String(req.query.sort ?? "newest");
-  res.json(browseJobs({
-    query: req.query.query ? String(req.query.query) : undefined,
-    location: req.query.location ? String(req.query.location) : undefined,
-    company: req.query.company ? String(req.query.company) : undefined,
-    provider: req.query.provider ? String(req.query.provider) : undefined,
-    remote: remoteValue === undefined ? undefined : remoteValue === "true",
-    page: Number(req.query.page ?? 1),
-    limit: Number(req.query.limit ?? 24),
-    sort: sortValue === "title" || sortValue === "company" ? sortValue : "newest",
   }));
 });
 app.get("/stats", (_req, res) => res.json(stats()));
@@ -89,13 +80,15 @@ app.post("/recruiter/rank", (req, res) => {
   res.json(rankCandidates({ title: job.title, description: job.description ?? "", location: job.location ?? "", remote: !!job.remote }, c.data));
 });
 
-app.listen(config.port, () => console.log(`nvoid-engine on :${config.port}`));
+const server = http.createServer(app);
+attachLive(server);
+server.listen(config.port, () => console.log(`nvoid-engine on :${config.port}  (REST + live search: ws://host:${config.port}/ws)`));
 
 // ---- schedulers ----
 const runCrawl = async () => {
   try {
-    const r = await crawlDue();
-    console.log(`crawl: ${r.length} companies, +${r.reduce((n, x) => n + x.added, 0)} new jobs`);
+    const r = await syncFromFile(); // companies.txt -> database (new names only) -> crawl what is due
+    console.log(`sync: ${r.crawled} companies crawled, +${r.newJobs} new jobs, pool ${r.poolSize}`);
     for (const raw of allProfiles()) { const p = ProfileSchema.parse(raw); if (p.autoApply) console.log("auto-apply", p.id, JSON.stringify(await autoApply(p).then((r) => ({ applied: r.applied, queued: r.queued, failed: r.failed })))); }
   } catch (e) { console.error("crawl failed", e); }
 };

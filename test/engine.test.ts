@@ -17,7 +17,7 @@ const { config } = await import("../src/config.js");
 const db = await import("../src/db.js");
 const { crawlDue } = await import("../src/crawl/crawler.js");
 const { searchJobs } = await import("../src/search.js");
-const { seedCompanies } = await import("../src/discover.js");
+const { syncFromFile } = await import("../src/sync.js");
 const { autoApply } = await import("../src/agent.js");
 const { ProfileSchema } = await import("../src/profile.js");
 const { sendRecommendations } = await import("../src/recommend.js");
@@ -43,7 +43,9 @@ const server = http.createServer((req, res) => {
   res.setHeader("content-type", "text/html");
   if (u === "/gh/acme") return json({ jobs: acmeJobs.map((j) => ({ id: j.id, title: j.title, absolute_url: `${base}/form/gh${j.id}`, location: { name: j.loc }, content: `&lt;p&gt;${j.desc}&lt;/p&gt;` })) });
   if (u === "/lv/globex") return json([{ text: "Python Developer", hostedUrl: `${base}/form/lv1`, categories: { location: "Noida" }, descriptionPlain: "Django and Flask" }, { text: "Java Developer", hostedUrl: `${base}/form/lv2`, categories: { location: "Hyderabad, India" }, descriptionPlain: "Spring Boot services" }]);
-  if (/^\/(ab|sr|rc)\//.test(u)) { res.statusCode = 404; return res.end("{}"); }
+  if (u === "/wk/workabletest") return json({ name: "WkCo", jobs: [{ title: "Data Analyst", shortcode: "AB1", city: "Delhi", country: "India", url: `${base}/form/wk1`, telecommuting: false }] });
+  if (u === "/bh/bamboocorp") return json({ result: [{ id: "5", jobOpeningName: "Sales Executive", location: { city: "Mumbai", state: "MH" }, isRemote: false }] });
+  if (/^\/(ab|sr|rc|wk|bh|bz)\//.test(u)) { res.statusCode = 404; return res.end("{}"); }
   if (u === "/robots.txt") { res.setHeader("content-type", "text/plain"); return res.end(`User-agent: *\nDisallow: /careers/private\nSitemap: ${base}/sitemap.xml`); }
   if (u === "/sitemap.xml") return res.end(`<urlset><url><loc>${base}/careers/job/3</loc></url><url><loc>${base}/careers/private/job/9</loc></url></urlset>`);
   if (u === "/careers") return res.end(`<h1>Careers</h1><a href="/careers/job/1">Java Developer</a><a href="/careers/job/2">Data Analyst</a><a href="/careers/private/job/9">Secret</a>`);
@@ -58,7 +60,7 @@ const server = http.createServer((req, res) => {
 });
 await new Promise<void>((r) => server.listen(0, r));
 base = `http://localhost:${(server.address() as any).port}`;
-Object.assign(config.atsUrls, { greenhouse: `${base}/gh/{token}`, lever: `${base}/lv/{token}`, ashby: `${base}/ab/{token}`, smartrecruiters: `${base}/sr/{token}?offset={offset}`, recruitee: `${base}/rc/{token}` });
+Object.assign(config.atsUrls, { greenhouse: `${base}/gh/{token}`, lever: `${base}/lv/{token}`, ashby: `${base}/ab/{token}`, smartrecruiters: `${base}/sr/{token}?offset={offset}`, recruitee: `${base}/rc/{token}`, workable: `${base}/wk/{token}`, bamboohr: `${base}/bh/{token}`, breezy: `${base}/bz/{token}` });
 config.internalApplyUrl = `${base}/internal-apply`;
 
 acmeJobs = [
@@ -77,21 +79,17 @@ let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "  -> " + detail}`); if (!ok) failed++; };
 const titles = (r: ReturnType<typeof searchJobs>) => r.jobs.map((j) => `${j.title}|${j.location}`);
 
-// ---------------- 1. seed + crawl ----------------
-const seeded = await seedCompanies("Acme Technologies Pvt Ltd,Globex,Nope Co", ["Delhi"]);
-check("seed finds job boards by company name (Greenhouse + Lever)", seeded.added.length === 2 && seeded.missing.join() === "Nope Co", JSON.stringify(seeded));
-db.upsertCompany({ name: "Initech", careersUrl: base + "/careers" });
-const crawl = await crawlDue();
-check("crawl ran for all 3 companies without errors", crawl.length === 3 && crawl.every((c) => c.status === "ok"), JSON.stringify(crawl));
-const st = db.stats();
-const catalogue = db.browseJobs({ limit: 100 });
-check("catalogue browse returns every open indexed job", catalogue.total === st.openJobs && catalogue.jobs.length === st.openJobs, `${catalogue.jobs.length}/${catalogue.total}`);
-const greenhouseCatalogue = db.browseJobs({ provider: "greenhouse", limit: 100 });
-check("catalogue provider filter only returns Greenhouse jobs", greenhouseCatalogue.jobs.length > 0 && greenhouseCatalogue.jobs.every((job) => job.provider === "greenhouse"));
-const cataloguePage = db.browseJobs({ limit: 5, page: 2 });
-check("catalogue pagination preserves total and page size", cataloguePage.total === st.openJobs && cataloguePage.page === 2 && cataloguePage.jobs.length === 5);
-check("indexed ATS jobs + careers page + sitemap job (9 + 2 + 3 = 14)", st.openJobs === 14, JSON.stringify(st));
-check("robots.txt respected: disallowed job never indexed", !db.rows("SELECT 1 FROM jobs WHERE description LIKE '%NEVER BE INDEXED%'").length);
+// ---------------- 1. companies.txt -> database ----------------
+const companiesFile = path.join(dataDir, "companies.txt");
+await writeFile(companiesFile, `# test pool\nAcme Technologies Pvt Ltd\nGlobex | Delhi\nInitech | ${base}/careers | Delhi   # any careers page\nWorkabletest\nBamboocorp\nNope Co\n`);
+const sync = await syncFromFile({ file: companiesFile });
+check("companies.txt: names probed on job boards (Greenhouse/Lever/Workable/BambooHR) + a careers-page line", sync.seed.added.length === 5, JSON.stringify(sync.seed));
+check("company not on any supported board is kept and reported (needs careers URL)", sync.needCareersUrl.join() === "Nope Co", JSON.stringify(sync.needCareersUrl));
+check("sync crawled everything with no errors", sync.errors.length === 0 && sync.crawled === 6, JSON.stringify(sync));
+check("jobs stored in the database: ATS + careers page + sitemap + workable + bamboohr (9+2+3+1+1 = 16)", sync.poolSize === 16 && db.stats().openJobs === 16, JSON.stringify(db.stats()));
+check("robots.txt respected: disallowed job never stored", !db.rows("SELECT 1 FROM jobs WHERE description LIKE '%NEVER BE INDEXED%'").length);
+const sync2 = await syncFromFile({ file: companiesFile });
+check("second sync: nothing re-probed or re-crawled, no duplicates", sync2.seed.added.length === 0 && sync2.seed.existing === 5 && sync2.newJobs === 0 && sync2.poolSize === 16, JSON.stringify(sync2));
 
 // ---------------- 2. search by title + city ----------------
 let r = searchJobs({ title: "Java Developer", city: "Delhi" });
@@ -123,7 +121,7 @@ await crawlDue({ force: true });
 r = searchJobs({ title: "Java Developer", city: "Delhi" });
 check("job removed from company board is closed in index", !titles(r).includes("Java Developer|Delhi"), titles(r).join(" ; "));
 const again = await crawlDue({ force: true });
-check("re-crawl does not duplicate jobs", db.stats().openJobs === 13 && again.every((c) => c.added === 0), JSON.stringify(db.stats()));
+check("re-crawl does not duplicate jobs", db.stats().openJobs === 15 && again.every((c) => c.added === 0), JSON.stringify(db.stats()));
 
 // ---------------- 4. internal nvoidai.com jobs ----------------
 db.upsertJob({ title: "Java Developer", company: "Nvoid Partner Co", location: "Delhi", url: "https://nvoidai.com/jobs/77", description: "Spring Boot." }, { source: "nvoidai", provider: "nvoidai", company: "Nvoid Partner Co" });

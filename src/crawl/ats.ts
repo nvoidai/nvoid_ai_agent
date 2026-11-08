@@ -6,7 +6,7 @@ import { stripHtml } from "./jsonld.js";
 const url = (type: AtsType, token: string, offset = 0) =>
   config.atsUrls[type].replace(/\{token\}/g, token).replace("{offset}", String(offset));
 
-export const ATS_TYPES: AtsType[] = ["greenhouse", "lever", "ashby", "smartrecruiters", "recruitee"];
+export const ATS_TYPES: AtsType[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "bamboohr", "breezy"];
 
 export function detectAts(text: string): { type: AtsType; token: string } | undefined {
   let m = text.match(/boards-api\.greenhouse\.io\/v1\/boards\/([a-z0-9_-]+)/i) ?? text.match(/(?:job-)?boards\.greenhouse\.io\/(?:embed\/job_board\?for=)?([a-z0-9_-]+)/i);
@@ -19,6 +19,12 @@ export function detectAts(text: string): { type: AtsType; token: string } | unde
   if (m) return { type: "smartrecruiters", token: m[1] };
   m = text.match(/\/\/([a-z0-9-]+)\.recruitee\.com/i);
   if (m && m[1] !== "www") return { type: "recruitee", token: m[1] };
+  m = text.match(/apply\.workable\.com\/(?:api\/v\d\/widget\/accounts\/)?([a-z0-9_-]+)/i);
+  if (m && !["api", "j"].includes(m[1].toLowerCase())) return { type: "workable", token: m[1] };
+  m = text.match(/\/\/([a-z0-9-]+)\.bamboohr\.com/i);
+  if (m && m[1] !== "www") return { type: "bamboohr", token: m[1] };
+  m = text.match(/\/\/([a-z0-9-]+)\.breezy\.hr/i);
+  if (m && m[1] !== "www") return { type: "breezy", token: m[1] };
   return undefined;
 }
 
@@ -63,6 +69,28 @@ export async function fetchAts(type: AtsType, token: string, company: string): P
     }
     return out;
   }
+  if (type === "workable") {
+    const d = await getJson(url(type, token));
+    return (d.jobs ?? []).map((j: any): RawJob => ({
+      title: j.title, company: d.name ?? company, location: [j.city, j.state, j.country].filter(Boolean).join(", "),
+      url: j.url ?? `https://apply.workable.com/${token}/j/${j.shortcode}/`, applyUrl: j.application_url ?? j.url,
+      description: j.description ? stripHtml(String(j.description)).slice(0, 8000) : undefined, remote: !!j.telecommuting, postedAt: j.published_on ?? j.created_at,
+    }));
+  }
+  if (type === "bamboohr") {
+    const d = await getJson(url(type, token));
+    return (d.result ?? []).map((j: any): RawJob => ({
+      title: j.jobOpeningName, company, location: [j.location?.city, j.location?.state].filter(Boolean).join(", "),
+      url: `https://${token}.bamboohr.com/careers/${j.id}`, remote: j.isRemote === true || j.locationType === "1",
+    }));
+  }
+  if (type === "breezy") {
+    const d = await getJson(url(type, token));
+    return (Array.isArray(d) ? d : []).map((j: any): RawJob => ({
+      title: j.name, company: j.company?.name ?? company, location: j.location?.name ?? [j.location?.city, j.location?.country?.name].filter(Boolean).join(", "),
+      url: j.url, remote: !!j.location?.is_remote, postedAt: j.published_date,
+    }));
+  }
   const d = await getJson(url("recruitee", token));
   return (d.offers ?? []).map((j: any): RawJob => ({
     title: j.title, company: j.company_name ?? company, location: j.location || [j.city, j.country].filter(Boolean).join(", "),
@@ -78,6 +106,9 @@ export async function probeAts(type: AtsType, token: string): Promise<boolean> {
     if (type === "lever") return Array.isArray(d);
     if (type === "greenhouse" || type === "ashby") return Array.isArray(d?.jobs);
     if (type === "smartrecruiters") return Array.isArray(d?.content) && (d.totalFound ?? 1) > 0;
+    if (type === "workable") return Array.isArray(d?.jobs);
+    if (type === "bamboohr") return Array.isArray(d?.result);
+    if (type === "breezy") return Array.isArray(d);
     return Array.isArray(d?.offers);
   } catch { return false; }
 }

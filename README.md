@@ -23,8 +23,7 @@ node -v                      # needs >= 22.13
 npm install
 npx playwright install --with-deps chromium     # only for auto-apply
 cp .env.example .env         # change API_KEY
-npm run seed -- seeds/companies.txt "Delhi"     # finds each company's public job board automatically
-npm run crawl                # builds the index
+npm run sync                 # seeds/companies.txt -> finds each company's job board -> crawls -> stores jobs in the database
 npm run search -- "java developer" "delhi"
 npm run stats
 npm test                     # whole system against a local mock internet (about 1 minute)
@@ -60,3 +59,76 @@ Profile `autoApply: true` -> after every crawl the engine applies to the best ma
 - Coverage = the companies you list. 100 companies is a start; thousands is better. The seed list probes company names automatically, but a company that is not on a supported board needs its careers URL added once.
 - Some forms add captchas or email codes; those are logged, not bypassed.
 - Storage is SQLite (built into Node, zero setup, tested at 10,000 jobs in 60 ms). For several hundred thousand jobs, move `src/db.ts` to PostgreSQL full-text search; all other code talks only to the functions in that file.
+
+
+---
+
+# Live search (real-time, nothing stored)
+
+Alongside the stored company pool, the engine can search **live public job feeds** and stream results to the browser
+the moment each source answers. Nothing from live search is written to the database.
+
+```
+browser <--WebSocket /ws (or SSE /live)-- engine --parallel--> 11 live sources (+ optional stored companies pool, shown first)
+```
+
+## Sources
+| Live sources (no key, no account) | |
+|---|---|
+| Remotive, Arbeitnow, Remote OK, We Work Remotely, Working Nomads, Himalayas, Jobicy, The Muse | public job feeds / APIs |
+| HN "Who is hiring", HN Jobs (YC startups) | Hacker News public APIs |
+| Web search | free search for job pages hosted on Greenhouse / Lever / Ashby / Workable, read through their structured job data |
+
+Company pool (stored, crawled from `companies.txt`): Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, BambooHR,
+Breezy, plus any careers page with schema.org job data. That is 11 live sources + 8 job-board platforms (thousands of companies).
+
+Rules that keep the stream clean: every source runs in parallel with its own deadline (`LIVE_TIMEOUT_MS`), a broken or slow
+source is reported (`error` / `timeout`) and never delays the others, the same job from two sites is sent once, remote jobs
+restricted to one country (USA only, Germany only) are hidden unless that is your country, jobs are scored with the same
+title + city rules as stored search, and a cancelled search stops instantly. Big feeds are cached in memory for 10 minutes so
+many users searching at once cause one request to each site.
+
+## Protocol
+Your backend (holds the API key) gets a 5-minute token: `POST /live/token` with header `x-api-key`. The browser then connects:
+```js
+const ws = new WebSocket(`wss://api.nvoidai.com/ws?token=${token}`);
+ws.onopen = () => ws.send(JSON.stringify({ type: "search", id: "q1", title: "java developer", city: "delhi", pool: true }));
+// <- {id,type:"started", sources:[...]}
+// <- {id,type:"jobs",   source:"themuse", jobs:[{id,title,company,location,url,score,geo,source,applyable,...}]}   (many, as each source answers)
+// <- {id,type:"source", source:"himalayas", status:"ok"|"error"|"timeout", count, ms}
+// <- {id,type:"done",   total, ms}
+ws.send(JSON.stringify({ type: "cancel", id: "q1" }));
+```
+Options: `city`, `remote:false`, `experience:3`, `minScore:50`, `pool:true` (stored pool first), `sources:["remotive","web"]`.
+Same thing as Server-Sent Events: `GET /live?title=java developer&city=delhi&token=...` (works with `EventSource`).
+`GET /live/sources` lists source ids. Try it in the browser: open `examples/live-demo.html`.
+
+Next.js hook sketch:
+```ts
+export function useLiveJobs(token: string) {
+  const [jobs, setJobs] = useState<Map<string, any>>(new Map());
+  const [status, setStatus] = useState<Record<string, string>>({});
+  const ws = useRef<WebSocket>();
+  const search = (title: string, city: string) => {
+    ws.current?.close(); setJobs(new Map()); setStatus({});
+    const id = crypto.randomUUID();
+    const s = (ws.current = new WebSocket(`${WS_URL}/ws?token=${token}`));
+    s.onopen = () => s.send(JSON.stringify({ type: "search", id, title, city, pool: true }));
+    s.onmessage = (m) => { const e = JSON.parse(m.data); if (e.id !== id) return;
+      if (e.type === "jobs") setJobs((p) => new Map([...p, ...e.jobs.map((j: any) => [j.id, j])]));
+      if (e.type === "source") setStatus((p) => ({ ...p, [e.source]: e.status })); };
+  };
+  return { jobs: [...jobs.values()].sort((a, b) => b.score - a.score), status, search };
+}
+```
+
+## Why LinkedIn, Naukri, Indeed and Apna are not sources
+Those sites show jobs only to logged-in users, block automated access, and forbid scraping in their terms. A scraper for them
+would break within days and put nvoidai.com at legal risk. Their jobs are usually also posted on the employer's own career page,
+which the company pool crawls. If you obtain an official feed or partnership from one of them, add it as one more entry in
+`src/live/sources.ts` (an object with `id`, `name` and `fetch()` that returns jobs).
+
+## Honest limits
+- The live feeds are mostly **remote / worldwide** boards. For city searches (Delhi) the strongest results come from the company pool, which is why `pool:true` is recommended.
+- Every live source was tested against mock responses shaped like the real ones, not against the real sites (my sandbox has no internet). If a real site changed its format, that one source shows `error` and the rest keep working; send me the status and I will fix the adapter.
+- Free web search can be rate-limited by the search site; it is gated (one query at a time, cached) and its failure shows as `web: error`.

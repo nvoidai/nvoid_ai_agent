@@ -1,5 +1,9 @@
-# One company per line. `npm run seed` finds which ones publish on Greenhouse / Lever / Ashby / SmartRecruiters / Recruitee
-# automatically. Add your own names. Lines starting with # are ignored.
+# companies.txt: the pool of companies the engine crawls. Run `npm run sync` (the server also does it on start and every 12 h).
+# One company per line. Formats:
+#   Razorpay                                         <- name only: its public job board is found automatically
+#   Acme Corp | https://acme.com/careers             <- any company: give its careers page
+#   Acme Corp | https://acme.com/careers | Delhi     <- optional cities
+# Lines starting with # are ignored. New lines are picked up on the next sync; already-known companies are not re-probed.
 Razorpay
 Freshworks
 Postman

@@ -52,11 +52,9 @@ async function extractFields(ctx: Ctx): Promise<Field[]> {
       const label = (id && document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent) || el.closest("label")?.textContent ||
         el.getAttribute("aria-label") || (el as HTMLInputElement).placeholder || el.getAttribute("name") || "";
       el.setAttribute("data-nvoid", String(i));
-      out.push({
-        idx: i, tag: el.tagName.toLowerCase(), type, name: el.getAttribute("name") ?? "", label: label.replace(/\s+/g, " ").trim().slice(0, 200),
+      out.push({ idx: i, tag: el.tagName.toLowerCase(), type, name: el.getAttribute("name") ?? "", label: label.replace(/\s+/g, " ").trim().slice(0, 200),
         required: (el as HTMLInputElement).required || el.getAttribute("aria-required") === "true",
-        options: el.tagName === "SELECT" ? Array.from((el as HTMLSelectElement).options).map((o) => o.text).slice(0, 40) : undefined
-      });
+        options: el.tagName === "SELECT" ? Array.from((el as HTMLSelectElement).options).map((o) => o.text).slice(0, 40) : undefined });
     });
     return out;
   });
@@ -125,10 +123,10 @@ export class BrowserApplier implements Applier {
         const apply = page.locator('a:has-text("Apply"), button:has-text("Apply")').first();
         if (await apply.count()) {
           const popup = ctx.waitForEvent("page", { timeout: 4000 }).catch(() => null);
-          await apply.click({ timeout: 5000 }).catch(() => { });
+          await apply.click({ timeout: 5000 }).catch(() => {});
           const np = await popup;
           if (np) target = np;
-          await target.waitForLoadState("domcontentloaded").catch(() => { });
+          await target.waitForLoadState("domcontentloaded").catch(() => {});
           await target.waitForTimeout(1500);
         }
       }
@@ -167,12 +165,12 @@ export class BrowserApplier implements Applier {
     const submit = ctx.locator('button[type="submit"], input[type="submit"], button:has-text("Submit"), button:has-text("Send application"), button:has-text("Apply")').last();
     if (!(await submit.count())) return fail("submit button not found");
     await submit.click({ timeout: 8000 });
-    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => { });
+    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
     await page.waitForTimeout(2000);
 
     await mkdir(path.join(config.dataDir, "proofs"), { recursive: true });
     const shot = path.join(config.dataDir, "proofs", `${job.id}.png`);
-    await page.screenshot({ path: shot, fullPage: true }).catch(() => { });
+    await page.screenshot({ path: shot, fullPage: true }).catch(() => {});
     const text = await pageText(page);
     return SUCCESS.test(text)
       ? { ok: true, status: "applied", method: "browser", notes: `submitted; proof: ${shot}` }

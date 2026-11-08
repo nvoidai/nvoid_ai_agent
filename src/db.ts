@@ -111,73 +111,7 @@ export function candidateJobs(ftsQuery: string, limit = 5000): Job[] {
      WHERE jobs_fts MATCH ? AND j.status='open' ORDER BY bm25(jobs_fts, 10, 2, 1) LIMIT ?`, ftsQuery, limit,
   ).map(rowToJob);
 }
-export interface BrowseJobsParams {
-  query?: string;
-  location?: string;
-  company?: string;
-  provider?: string;
-  remote?: boolean;
-  page?: number;
-  limit?: number;
-  sort?: "newest" | "title" | "company";
-}
-
-export function browseJobs(p: BrowseJobsParams = {}) {
-  const requestedPage = Number(p.page ?? 1);
-  const requestedLimit = Number(p.limit ?? 24);
-  const page = Number.isInteger(requestedPage) ? Math.min(100_000, Math.max(1, requestedPage)) : 1;
-  const limit = Number.isInteger(requestedLimit) ? Math.min(100, Math.max(1, requestedLimit)) : 24;
-  const clauses = ["status='open'"];
-  const values: Array<string | number> = [];
-
-  const query = p.query?.trim();
-  if (query) {
-    const pattern = `%${query.slice(0, 180)}%`;
-    clauses.push("(title LIKE ? COLLATE NOCASE OR company LIKE ? COLLATE NOCASE OR description LIKE ? COLLATE NOCASE)");
-    values.push(pattern, pattern, pattern);
-  }
-
-  const location = p.location?.trim();
-  if (location) {
-    const pattern = `%${location.slice(0, 120)}%`;
-    clauses.push("(location LIKE ? COLLATE NOCASE OR cities LIKE ? COLLATE NOCASE)");
-    values.push(pattern, pattern);
-  }
-
-  const company = p.company?.trim();
-  if (company) {
-    clauses.push("company LIKE ? COLLATE NOCASE");
-    values.push(`%${company.slice(0, 120)}%`);
-  }
-
-  const provider = p.provider?.trim();
-  if (provider) {
-    clauses.push("provider = ? COLLATE NOCASE");
-    values.push(provider.slice(0, 80));
-  }
-
-  if (p.remote !== undefined) {
-    clauses.push("remote = ?");
-    values.push(p.remote ? 1 : 0);
-  }
-
-  const where = clauses.join(" AND ");
-  const orderBy = p.sort === "title"
-    ? "title COLLATE NOCASE ASC, company COLLATE NOCASE ASC, last_seen DESC"
-    : p.sort === "company"
-      ? "company COLLATE NOCASE ASC, title COLLATE NOCASE ASC, last_seen DESC"
-      : "CASE WHEN posted_at != '' THEN posted_at ELSE last_seen END DESC, last_seen DESC";
-  const total = Number(one(`SELECT COUNT(*) n FROM jobs WHERE ${where}`, ...values)?.n ?? 0);
-  const jobs = rows(
-    `SELECT * FROM jobs WHERE ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
-    ...values,
-    limit,
-    (page - 1) * limit,
-  ).map(rowToJob);
-
-  return { total, page, limit, jobs };
-}
-
+export const poolSize = (): number => one("SELECT COUNT(*) n FROM jobs WHERE status='open'").n;
 export function stats() {
   return {
     openJobs: one("SELECT COUNT(*) n FROM jobs WHERE status='open'").n,

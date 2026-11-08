@@ -7,6 +7,10 @@ export interface CrawlResult { company: string; found: number; added: number; cl
 
 export async function crawlCompany(c: CompanyRow): Promise<CrawlResult> {
   const started = nowIso();
+  if (!c.careers_url && !(c.ats_type && c.ats_token)) {
+    markCrawled(c.id, "needs careers url (not on a supported job board)", 0);
+    return { company: c.name, found: 0, added: 0, closed: 0, status: "needs careers url" };
+  }
   try {
     let ats = c.ats_type && c.ats_token ? { type: c.ats_type as AtsType, token: c.ats_token } : c.careers_url ? detectAts(c.careers_url) : undefined;
     let raws: RawJob[] = [];
