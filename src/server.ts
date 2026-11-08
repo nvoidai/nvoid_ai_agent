@@ -3,7 +3,7 @@ import { autoApply } from "./agent.js";
 import { CandidateSchema, rankCandidates } from "./candidates.js";
 import { config } from "./config.js";
 import { crawlDue } from "./crawl/crawler.js";
-import { allProfiles, canonicalUrl, closeJob, getJob, getProfile, jobIdFor, listApplications, listCompanies, saveProfile, stats, upsertCompany, upsertJob } from "./db.js";
+import { allProfiles, browseJobs, canonicalUrl, closeJob, getJob, getProfile, jobIdFor, listApplications, listCompanies, saveProfile, stats, upsertCompany, upsertJob } from "./db.js";
 import { seedCompanies } from "./discover.js";
 import { syncFromFile } from "./sync.js";
 import http from "node:http";
@@ -20,6 +20,21 @@ app.use(liveRoutes); // live search authenticates itself (short-lived token) so 
 app.use((req, res, next) => (req.header("x-api-key") === config.apiKey ? next() : res.status(401).json({ error: "unauthorized" })));
 
 const wrap = (fn: express.RequestHandler): express.RequestHandler => (req, res, next) => Promise.resolve(fn(req, res, next)).catch((e) => res.status(500).json({ error: String(e.message ?? e) }));
+
+// Browse the open index for the public job catalogue.
+app.get("/jobs", (req, res) => {
+  const remote = req.query.remote === "true" ? true : req.query.remote === "false" ? false : undefined;
+  res.json(browseJobs({
+    page: Number(req.query.page ?? 1),
+    limit: Number(req.query.limit ?? 24),
+    query: String(req.query.query ?? ""),
+    location: String(req.query.location ?? ""),
+    company: String(req.query.company ?? ""),
+    provider: String(req.query.provider ?? ""),
+    remote,
+    sort: String(req.query.sort ?? "newest")
+  }));
+});
 
 // Search the own index: GET /search?title=java developer&city=delhi&page=1&limit=20
 app.get("/search", (req, res) => {
