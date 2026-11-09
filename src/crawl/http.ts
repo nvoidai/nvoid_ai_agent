@@ -5,9 +5,9 @@ const robotsCache = new Map<string, { disallow: string[]; allow: string[] } | nu
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One request at a time per host, spaced by HOST_DELAY_MS. Keeps us polite and unblocked. */
-async function throttle(host: string) {
+async function throttle(host: string, delayMs = config.hostDelayMs) {
   const now = Date.now();
-  const at = Math.max(now, (lastHit.get(host) ?? 0) + config.hostDelayMs);
+  const at = Math.max(now, (lastHit.get(host) ?? 0) + delayMs);
   lastHit.set(host, at);
   if (at > now) await sleep(at - now);
 }
@@ -58,13 +58,19 @@ export async function allowedByRobots(url: string): Promise<boolean> {
 }
 
 /** Fetch a page. Pages obey robots.txt; public JSON APIs are fetched with robots:false. */
-export async function getText(url: string, opts: { robots?: boolean } = {}): Promise<string> {
+export async function getText(url: string, opts: { robots?: boolean; delayMs?: number } = {}): Promise<string> {
   const robotsOn = opts.robots ?? true;
   if (robotsOn && !(await allowedByRobots(url))) throw new Error(`blocked by robots.txt: ${url}`);
-  await throttle(new URL(url).host);
+  await throttle(new URL(url).host, opts.delayMs ?? (robotsOn ? config.hostDelayMs : config.apiDelayMs));
   const res = await rawGet(url);
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.text();
+}
+export async function postJson<T = any>(url: string, body: unknown): Promise<T> {
+  await throttle(new URL(url).host, config.apiDelayMs);
+  const res = await fetch(url, { method: "POST", headers: { "user-agent": config.userAgent, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  return (await res.json()) as T;
 }
 export async function getJson<T = any>(url: string): Promise<T> {
   return JSON.parse(await getText(url, { robots: false })) as T;

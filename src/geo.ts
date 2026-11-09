@@ -1,100 +1,96 @@
-/**
- * City intelligence. "Delhi" must find Delhi, New Delhi, South Delhi... and rank Gurgaon/Noida (same NCR region) as nearby.
- */
-interface City { id: string; region: string; aliases: string[] }
+import { COUNTRIES, REGION_ALIASES, type CountryDef } from "./catalog/countries.js";
 
-const CITIES: City[] = [
-  { id: "delhi", region: "ncr", aliases: ["delhi", "new delhi", "south delhi", "north delhi", "east delhi", "west delhi", "central delhi", "connaught place", "nehru place", "okhla", "saket", "dwarka", "rohini", "janakpuri", "karol bagh", "pitampura", "vasant kunj", "mayur vihar", "laxmi nagar", "shahdara", "najafgarh"] },
-  { id: "gurgaon", region: "ncr", aliases: ["gurgaon", "gurugram", "cyber city", "udyog vihar", "golf course road", "sohna road"] },
-  { id: "noida", region: "ncr", aliases: ["noida", "greater noida", "noida extension", "sector 62", "sector 63"] },
-  { id: "ghaziabad", region: "ncr", aliases: ["ghaziabad", "indirapuram", "vaishali"] },
-  { id: "faridabad", region: "ncr", aliases: ["faridabad"] },
-  { id: "bengaluru", region: "blr", aliases: ["bengaluru", "bangalore", "bengalooru", "whitefield", "electronic city", "koramangala", "hsr layout", "indiranagar", "marathahalli", "manyata", "bellandur", "sarjapur"] },
-  { id: "mumbai", region: "mmr", aliases: ["mumbai", "bombay", "andheri", "powai", "bandra", "lower parel", "bkc", "malad", "goregaon", "worli", "kurla", "vikhroli"] },
-  { id: "navi mumbai", region: "mmr", aliases: ["navi mumbai", "vashi", "belapur", "airoli", "kharghar"] },
-  { id: "thane", region: "mmr", aliases: ["thane"] },
-  { id: "hyderabad", region: "hyd", aliases: ["hyderabad", "secunderabad", "hitech city", "hi tech city", "gachibowli", "madhapur", "kondapur"] },
-  { id: "pune", region: "pune", aliases: ["pune", "pimpri chinchwad", "pimpri", "hinjewadi", "kharadi", "hadapsar", "baner", "wakad", "magarpatta"] },
-  { id: "chennai", region: "chn", aliases: ["chennai", "madras", "omr", "guindy", "sholinganallur", "tidel park", "siruseri"] },
-  { id: "kolkata", region: "kol", aliases: ["kolkata", "calcutta", "salt lake", "howrah"] },
-  { id: "ahmedabad", region: "gj", aliases: ["ahmedabad", "gift city"] },
-  { id: "gandhinagar", region: "gj", aliases: ["gandhinagar"] },
-  { id: "vadodara", region: "gj", aliases: ["vadodara", "baroda"] },
-  { id: "surat", region: "surat", aliases: ["surat"] },
-  { id: "jaipur", region: "jaipur", aliases: ["jaipur"] },
-  { id: "lucknow", region: "lucknow", aliases: ["lucknow"] },
-  { id: "indore", region: "indore", aliases: ["indore"] },
-  { id: "bhopal", region: "bhopal", aliases: ["bhopal"] },
-  { id: "nagpur", region: "nagpur", aliases: ["nagpur"] },
-  { id: "nashik", region: "nashik", aliases: ["nashik"] },
-  { id: "kochi", region: "kerala", aliases: ["kochi", "cochin", "ernakulam", "kakkanad", "infopark"] },
-  { id: "thiruvananthapuram", region: "kerala", aliases: ["thiruvananthapuram", "trivandrum", "technopark"] },
-  { id: "coimbatore", region: "coimbatore", aliases: ["coimbatore"] },
-  { id: "madurai", region: "madurai", aliases: ["madurai"] },
-  { id: "mysuru", region: "mysuru", aliases: ["mysuru", "mysore"] },
-  { id: "mangaluru", region: "mangaluru", aliases: ["mangaluru", "mangalore"] },
-  { id: "visakhapatnam", region: "vizag", aliases: ["visakhapatnam", "vizag"] },
-  { id: "vijayawada", region: "vijayawada", aliases: ["vijayawada"] },
-  { id: "bhubaneswar", region: "bhubaneswar", aliases: ["bhubaneswar"] },
-  { id: "patna", region: "patna", aliases: ["patna"] },
-  { id: "ranchi", region: "ranchi", aliases: ["ranchi"] },
-  { id: "raipur", region: "raipur", aliases: ["raipur"] },
-  { id: "guwahati", region: "guwahati", aliases: ["guwahati"] },
-  { id: "dehradun", region: "dehradun", aliases: ["dehradun"] },
-  { id: "chandigarh", region: "tricity", aliases: ["chandigarh"] },
-  { id: "mohali", region: "tricity", aliases: ["mohali", "sas nagar"] },
-  { id: "panchkula", region: "tricity", aliases: ["panchkula", "zirakpur"] },
-  { id: "ludhiana", region: "ludhiana", aliases: ["ludhiana"] },
-  { id: "amritsar", region: "amritsar", aliases: ["amritsar"] },
-  { id: "kanpur", region: "kanpur", aliases: ["kanpur"] },
-  { id: "agra", region: "agra", aliases: ["agra"] },
-  { id: "jodhpur", region: "jodhpur", aliases: ["jodhpur"] },
-  { id: "udaipur", region: "udaipur", aliases: ["udaipur"] },
-];
-const REGION_ALIASES: Record<string, string[]> = {
-  ncr: ["ncr", "delhi ncr", "delhi-ncr", "national capital region", "delhi/ncr", "ncr region"],
-  mmr: ["mmr", "mumbai metropolitan region", "mumbai region"],
-};
+export const norm = (s: string) => ` ${s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
-const norm = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
-const REMOTE = /\b(remote|work from home|wfh|anywhere|worldwide|work from anywhere|distributed)\b/i;
-const INDIA = /\b(india|pan india|across india)\b/i;
+export interface City { id: string; name: string; cc: string; region: string; aliases: string[]; minor: boolean }
+export const CITIES: City[] = COUNTRIES.flatMap((c) => c.cities.map((d): City => ({
+  id: `${c.code}:${d.name.toLowerCase()}`, name: d.name, cc: c.code, region: `${c.code}:${d.region}`, minor: d.minor,
+  aliases: [d.name, ...d.aliases].map(norm),
+})));
+const citiesOf = new Map<string, City[]>();
+for (const c of CITIES) citiesOf.set(c.cc, [...(citiesOf.get(c.cc) ?? []), c]);
+const REGION_ALIAS_N = Object.entries(REGION_ALIASES).map(([id, a]) => [id, a.map(norm)] as const);
+const COUNTRY_ALIAS_N = COUNTRIES.map((c) => ({ cc: c.code, aliases: [c.name, ...c.aliases, c.code.length > 2 ? c.code : ""].filter(Boolean).map(norm) }));
 
-export function isRemoteText(...parts: (string | undefined)[]): boolean {
-  return parts.some((p) => !!p && REMOTE.test(p));
+export const getCountry = (cc: string): CountryDef | undefined => COUNTRIES.find((c) => c.code === cc);
+export function resolveCountry(input?: string): CountryDef | undefined {
+  if (!input?.trim()) return undefined;
+  const n = norm(input);
+  return COUNTRIES.find((c) => c.code.toLowerCase() === n.trim() || c.slug === input.trim().toLowerCase() || norm(c.name) === n || c.aliases.some((a) => norm(a) === n));
 }
 
-/** City ids mentioned in a piece of text. "Delhi NCR" expands to every NCR city. */
-export function cityKeys(text: string | undefined): string[] {
+/** Countries mentioned explicitly in a location text ("Berlin, Germany", "Remote - USA"). */
+export function countriesIn(text: string | undefined): Set<string> {
+  const out = new Set<string>();
+  if (!text) return out;
+  const t = norm(text);
+  for (const c of COUNTRY_ALIAS_N) if (c.aliases.some((a) => t.includes(a))) out.add(c.cc);
+  return out;
+}
+export function citiesIn(text: string | undefined, cc?: string): City[] {
   if (!text) return [];
   const t = norm(text);
-  const keys = new Set<string>();
-  for (const c of CITIES) if (c.aliases.some((a) => t.includes(norm(a)))) keys.add(c.id);
-  for (const [region, aliases] of Object.entries(REGION_ALIASES))
-    if (aliases.some((a) => t.includes(norm(a)))) CITIES.filter((c) => c.region === region).forEach((c) => keys.add(c.id));
-  return [...keys];
+  const found = (cc ? citiesOf.get(cc) ?? [] : CITIES).filter((c) => c.aliases.some((a) => t.includes(a)));
+  for (const [rid, aliases] of REGION_ALIAS_N) if ((!cc || rid.startsWith(cc + ":")) && aliases.some((a) => t.includes(a)))
+    CITIES.filter((c) => c.region === rid && !found.includes(c)).forEach((c) => found.push(c));
+  return found;
 }
 
-const regionOf = (id: string) => CITIES.find((c) => c.id === id)?.region;
-
-export type GeoLevel = "exact" | "nearby" | "remote" | "country" | "unknown" | "none";
-export interface GeoMatch { level: GeoLevel; score: number }
-
-export function matchCity(jobLocation: string | undefined, jobRemote: boolean, wanted: string | undefined, includeRemote = true): GeoMatch {
-  if (!wanted || !wanted.trim()) return { level: "exact", score: 1 };
-  const wantedKeys = cityKeys(wanted);
-  const jobKeys = cityKeys(jobLocation);
-
-  if (wantedKeys.length === 0) {
-    const w = norm(wanted); // unknown city: plain text match
-    if (jobLocation && norm(jobLocation).includes(w)) return { level: "exact", score: 1 };
-  } else {
-    if (jobKeys.some((k) => wantedKeys.includes(k))) return { level: "exact", score: 1 };
-    const wantedRegions = new Set(wantedKeys.map(regionOf));
-    if (jobKeys.some((k) => wantedRegions.has(regionOf(k)))) return { level: "nearby", score: 0.75 };
+export interface WantedPlace { cc?: string; city?: City; regionWide?: string; cityText?: string }
+/** Resolve what the user typed as a city, inside a country when one is given. */
+export function resolveCity(input: string | undefined, cc?: string): WantedPlace {
+  const cityText = input?.trim().slice(0, 80);
+  if (!cityText) return { cc };
+  const n = norm(cityText);
+  for (const [rid, aliases] of REGION_ALIAS_N) if ((!cc || rid.startsWith(cc + ":")) && aliases.some((a) => a === n)) {
+    const first = CITIES.find((c) => c.region === rid && !c.minor);
+    return { cc: rid.split(":")[0], city: first, regionWide: rid, cityText };
   }
-  if (includeRemote && (jobRemote || isRemoteText(jobLocation))) return { level: "remote", score: 0.5 };
-  if (!jobLocation || !jobLocation.trim()) return { level: "unknown", score: 0.2 };
-  if (jobKeys.length === 0 && INDIA.test(jobLocation) && wantedKeys.length > 0) return { level: "country", score: 0.3 };
-  return { level: "none", score: 0 };
+  const pool = cc ? citiesOf.get(cc) ?? [] : CITIES;
+  const hit = pool.find((c) => c.aliases.some((a) => a === n)) ?? pool.find((c) => c.aliases.some((a) => n.includes(a) && a.trim().length > 3));
+  return hit ? { cc: hit.cc, city: hit, cityText } : { cc, cityText };
+}
+
+const REMOTE = /\b(remote|work from home|wfh|anywhere|worldwide|work from anywhere|distributed|flexible)\b/i;
+export const isRemoteText = (...parts: (string | undefined)[]) => parts.some((p) => !!p && REMOTE.test(p));
+
+export type GeoLevel = "exact" | "nearby" | "country" | "remote" | "unknown" | "none";
+export interface GeoMatch { level: GeoLevel; score: number }
+export const GEO_SCORE: Record<GeoLevel, number> = { exact: 1, nearby: 0.75, remote: 0.5, country: 0.4, unknown: 0.2, none: 0 };
+const lvl = (level: GeoLevel): GeoMatch => ({ level, score: GEO_SCORE[level] });
+
+export function matchPlace(job: { location?: string; remote: boolean }, want: WantedPlace, includeRemote = true): GeoMatch {
+  const loc = job.location ?? "";
+  const mentioned = countriesIn(loc);
+  if (want.cc && mentioned.size && !mentioned.has(want.cc)) return lvl("none"); // explicitly another country ("Remote - Germany")
+  const jobCities = citiesIn(loc, want.cc);
+  const inCountry = jobCities.length > 0 || (!!want.cc && mentioned.has(want.cc));
+
+  if (want.city) {
+    if (want.regionWide ? jobCities.some((c) => c.region === want.regionWide) : jobCities.some((c) => c.id === want.city!.id)) return lvl("exact");
+    if (jobCities.some((c) => c.region === want.city!.region)) return lvl("nearby");
+  } else if (want.cityText) {
+    if (norm(loc).includes(norm(want.cityText))) return lvl("exact");
+  } else if (want.cc && inCountry) return lvl("exact"); // country-only search: any job in the country
+
+  if (includeRemote && (job.remote || isRemoteText(loc))) return lvl("remote");
+  if (want.cc && inCountry) return lvl("country");
+  if (!loc.trim()) return lvl("unknown");
+  return lvl("none");
+}
+
+/** Best-effort structured location for the API response. */
+export function describeLocation(raw: string | undefined, cc?: string) {
+  const text = raw ?? "";
+  const mentioned = [...countriesIn(text)];
+  const city = citiesIn(text, cc ?? mentioned[0])[0] ?? (cc ? undefined : citiesIn(text)[0]);
+  return { raw: text.slice(0, 200), city: city?.name ?? null, countryCode: city?.cc ?? mentioned[0] ?? null };
+}
+
+/** Does this location belong to a country we serve (or is it open remote)? Used to keep the in-memory board index lean. */
+const FOREIGN = /\b(brazil|mexico|latam|argentina|colombia|japan|korea|china|israel|nigeria|kenya|south africa|thailand|vietnam|indonesia|philippines|spain|italy|portugal|sweden|norway|denmark|finland|ireland|switzerland|austria|czech|romania|hungary)\b/i;
+export function servedLocation(location: string | undefined, remote: boolean): boolean {
+  if (!location?.trim()) return true;
+  if (countriesIn(location).size || citiesIn(location).length) return true;
+  return (remote || isRemoteText(location)) && !FOREIGN.test(location);
 }

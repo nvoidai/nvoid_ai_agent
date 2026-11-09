@@ -1,22 +1,52 @@
 try { process.loadEnvFile(".env"); } catch { /* no .env file */ }
 const e = process.env;
+const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
 
 export const config = {
-  port: Number(e.PORT ?? 3000),
-  apiKey: e.API_KEY ?? "change-me",
-  dbPath: e.DB_PATH ?? "data/nvoid.db",
+  port: num(e.PORT, 3000),
+  apiKey: e.API_KEY ?? "",                         // empty = open (development). Set it in production.
+  corsOrigin: e.CORS_ORIGIN ?? "",
+  publicBaseUrl: e.PUBLIC_BASE_URL ?? "https://nvoidai.com",
+  seoPathTemplate: e.SEO_PATH_TEMPLATE ?? "/jobs/{country}/{city}/{title}",
+  ratePerMinute: num(e.RATE_PER_MINUTE, 120),
+
+  // ---- the answer: fast, partial-friendly, never an error because one source is down
+  fastDeadlineMs: num(e.FAST_DEADLINE_MS, 4500),   // respond with what we have by then; slow sources keep going and warm the cache
+  sourceTimeoutMs: num(e.SOURCE_TIMEOUT_MS, 9000),
+  relatedDeadlineMs: num(e.RELATED_DEADLINE_MS, 3500),
+  minResults: num(e.MIN_RESULTS, 12),              // fewer than this -> widen the search (related titles)
+  maxResults: num(e.MAX_RESULTS_PER_QUERY, 300),
+  cacheTtlMs: num(e.CACHE_TTL_MINUTES, 30) * 60_000,
+  staleMaxMs: num(e.STALE_MAX_HOURS, 24) * 3_600_000,
+  cacheMaxEntries: num(e.CACHE_MAX_ENTRIES, 500),  // memory only: nothing is written to disk
+  sources: (e.SOURCES ?? "all").split(",").map((s) => s.trim()),
+  feedCacheMs: num(e.FEED_CACHE_MINUTES, 15) * 60_000,
+  webGapMs: num(e.WEB_GAP_MS, 800),
+  hhUserAgent: e.HH_USER_AGENT ?? "NvoidJobsAPI/1.0 (jobs@nvoidai.com)",
+  userAgent: e.USER_AGENT ?? "Mozilla/5.0 (compatible; NvoidBot/1.0; +https://nvoidai.com/bot)",
+
+  // ---- optional company-board index, kept in RAM only (rebuilt from data/boards.json, a list of companies, not jobs)
+  boardsFile: e.BOARDS_FILE ?? "data/boards.json",
+  boardsRefreshMinutes: num(e.BOARDS_REFRESH_MINUTES, 60),
+  maxDescriptionChars: num(e.MAX_DESCRIPTION_CHARS, 1200),
+  dbPath: ":memory:",
   dataDir: e.DATA_DIR ?? "data",
 
-  companiesFile: e.COMPANIES_FILE ?? "seeds/companies.txt",
-  userAgent: e.USER_AGENT ?? "Mozilla/5.0 (compatible; NvoidBot/1.0; +https://nvoidai.com/bot)",
-  crawlIntervalHours: Number(e.CRAWL_INTERVAL_HOURS ?? 12),
-  crawlConcurrency: Number(e.CRAWL_CONCURRENCY ?? 4),
-  hostDelayMs: Number(e.HOST_DELAY_MS ?? 1000),
+  // ---- crawler/discovery (used only to build the company list and fill the RAM index)
+  crawlConcurrency: num(e.CRAWL_CONCURRENCY, 8),
+  hostDelayMs: num(e.HOST_DELAY_MS, 1000),
+  apiDelayMs: num(e.API_DELAY_MS, 250),
   respectRobots: e.RESPECT_ROBOTS !== "false",
-  closeAfterDays: Number(e.CLOSE_AFTER_DAYS ?? 7),
-  maxPagesPerCompany: Number(e.MAX_PAGES_PER_COMPANY ?? 150),
+  closeAfterDays: 7, coldCrawlDays: 7, crawlIntervalHours: 12, maxPagesPerCompany: 150,
+  indexIndiaOnly: false,
+  companiesFile: e.COMPANIES_FILE ?? "seeds/companies.txt",
+  domainsFile: e.DOMAINS_FILE ?? "seeds/domains.txt",
+  domainScheme: e.DOMAIN_SCHEME ?? "https",
+  ccBase: e.CC_BASE ?? "https://index.commoncrawl.org",
+  ccMaxPages: num(e.CC_MAX_PAGES, 30),
+  discoverCities: (e.DISCOVER_CITIES ?? "noida,delhi,gurgaon,dubai,riyadh,karachi,singapore,berlin,sydney,london").split(",").map((s) => s.trim()).filter(Boolean),
+  discoverTitles: ["developer", "engineer"], discoverWebPages: 2, discoverEveryDays: 0, liveWebGapMs: num(e.WEB_GAP_MS, 800),
 
-  // public, keyless job-board endpoints that thousands of companies publish. {token} = company slug
   atsUrls: {
     greenhouse: "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true",
     lever: "https://api.lever.co/v0/postings/{token}?mode=json",
@@ -26,43 +56,25 @@ export const config = {
     workable: "https://apply.workable.com/api/v1/widget/accounts/{token}?details=true",
     bamboohr: "https://{token}.bamboohr.com/careers/list",
     breezy: "https://{token}.breezy.hr/json",
+    workday: "https://{host}/wday/cxs/{tenant}/{site}/jobs",
+    workdayDetail: "https://{host}/wday/cxs/{tenant}/{site}{path}",
   } as Record<string, string>,
 
-  // ---- live search (nothing is stored; results stream to the client as each source answers)
-  liveTimeoutMs: Number(e.LIVE_TIMEOUT_MS ?? 12000),
-  liveCacheMinutes: Number(e.LIVE_CACHE_MINUTES ?? 10),
-  liveSources: (e.LIVE_SOURCES ?? "all").split(",").map((s) => s.trim()),
-  liveWebGapMs: Number(e.LIVE_WEB_GAP_MS ?? 2000),
-  liveTokenTtlSec: Number(e.LIVE_TOKEN_TTL_SEC ?? 300),
-  liveSearchesPerMinute: Number(e.LIVE_SEARCHES_PER_MINUTE ?? 30),
-  liveUrls: {
+  // ---- public sources (all keyless). {q} {page} {area} {wo} are filled per request. Mutable so tests can point them at mocks.
+  urls: {
     remotive: "https://remotive.com/api/remote-jobs?search={q}&limit=100",
-    arbeitnow: "https://www.arbeitnow.com/api/job-board-api?page={page}",
     remoteok: "https://remoteok.com/api",
     wwr: "https://weworkremotely.com/remote-jobs.rss",
     workingnomads: "https://www.workingnomads.com/api/exposed_jobs/",
-    himalayasSearch: "https://himalayas.app/jobs/api/search?q={q}&page=1",
-    himalayas: "https://himalayas.app/jobs/api?limit=20&offset={offset}",
+    himalayas: "https://himalayas.app/jobs/api/search?q={q}&page=1",
     jobicy: "https://jobicy.com/api/v2/remote-jobs?count=50&tag={q}",
     themuse: "https://www.themuse.com/api/public/jobs?page={page}",
-    hnHiringSearch: "https://hn.algolia.com/api/v1/search?query=%22Ask%20HN%3A%20Who%20is%20hiring%22&tags=story,author_whoishiring",
-    hnComments: "https://hn.algolia.com/api/v1/search?tags=comment,story_{id}&query={q}&hitsPerPage=100",
-    hnJobs: "https://hacker-news.firebaseio.com/v0/jobstories.json",
-    hnItem: "https://hacker-news.firebaseio.com/v0/item/{id}.json",
+    arbeitnow: "https://www.arbeitnow.com/api/job-board-api?page={page}",
+    arbeitsagentur: "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs?was={q}&page=1&size=50",
+    mycareersfuture: "https://api.mycareersfuture.gov.sg/v2/jobs?search={q}&limit=50&page=0",
+    hh: "https://api.hh.ru/vacancies?text={q}&area={area}&per_page=50&page=0",
+    dou: "https://jobs.dou.ua/vacancies/feeds/?search={q}",
     ddg: "https://html.duckduckgo.com/html/",
   } as Record<string, string>,
-
-  applier: e.APPLIER ?? "playwright",
-  headless: (e.HEADLESS ?? "true") === "true",
-  applyDelaySeconds: Number(e.APPLY_DELAY_SECONDS ?? 30),
-  minApplyScore: Number(e.MIN_APPLY_SCORE ?? 70),
-  maxApplicationsPerRun: Number(e.MAX_APPLICATIONS_PER_RUN ?? 25),
-  internalApplyUrl: e.INTERNAL_APPLY_URL ?? "",
-  internalApplyToken: e.INTERNAL_APPLY_TOKEN ?? "",
-
-  smtp: { host: e.SMTP_HOST ?? "", port: Number(e.SMTP_PORT ?? 587), user: e.SMTP_USER ?? "", pass: e.SMTP_PASS ?? "" },
-  mailFrom: e.MAIL_FROM ?? "NvoidAI <jobs@nvoidai.com>",
-  recoHour: Number(e.RECO_HOUR ?? 8),
-  recoQuotas: JSON.parse(e.RECO_QUOTAS ?? '{"nvoidai":15,"public":15}') as Record<string, number>,
 };
-export type AtsType = "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "recruitee" | "workable" | "bamboohr" | "breezy";
+export type AtsType = "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "recruitee" | "workable" | "bamboohr" | "breezy" | "workday";

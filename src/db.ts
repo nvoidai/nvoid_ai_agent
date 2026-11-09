@@ -1,14 +1,13 @@
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
-import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { config } from "./config.js";
-import { cityKeys, isRemoteText } from "./geo.js";
+import { citiesIn, isRemoteText } from "./geo.js";
 import { foldText } from "./titles.js";
 
 export interface RawJob {
   title: string; company?: string; location?: string; url: string; applyUrl?: string;
   description?: string; salary?: string; postedAt?: string; remote?: boolean;
+  salaryMin?: number; salaryMax?: number; currency?: string; employmentType?: string;
 }
 export interface Job {
   id: string; url: string; applyUrl: string; title: string; company: string; companyId: number | null;
@@ -23,10 +22,9 @@ export interface CompanyRow {
 let _db: DatabaseSync | undefined;
 export function db(): DatabaseSync {
   if (_db) return _db;
-  if (config.dbPath !== ":memory:") mkdirSync(path.dirname(config.dbPath), { recursive: true });
   _db = new DatabaseSync(config.dbPath);
   _db.exec(`
-    PRAGMA journal_mode = WAL;
+    
     CREATE TABLE IF NOT EXISTS companies(
       id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, careers_url TEXT, ats_type TEXT, ats_token TEXT,
       locations TEXT, last_crawled TEXT, last_status TEXT, job_count INTEGER DEFAULT 0);
@@ -36,6 +34,7 @@ export function db(): DatabaseSync {
       source TEXT NOT NULL, provider TEXT, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, status TEXT DEFAULT 'open');
     CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status, source);
     CREATE INDEX IF NOT EXISTS jobs_company ON jobs(company_id);
+    CREATE INDEX IF NOT EXISTS companies_ats ON companies(ats_type, ats_token);
     CREATE VIRTUAL TABLE IF NOT EXISTS jobs_fts USING fts5(title, company, description, tokenize='porter unicode61');
     CREATE TABLE IF NOT EXISTS applications(
       job_id TEXT, profile_id TEXT, title TEXT, company TEXT, url TEXT, status TEXT, method TEXT, notes TEXT,
@@ -65,7 +64,7 @@ export function upsertJob(raw: RawJob, meta: { source: "public" | "nvoidai"; pro
   const url = canonicalUrl(raw.url);
   const id = jobIdFor(url);
   const location = (raw.location ?? "").slice(0, 300);
-  const cities = cityKeys(`${location} ${/\b(in|at)\s+([A-Za-z ]{3,30})$/i.exec(raw.title)?.[2] ?? ""}`);
+  const cities = citiesIn(location).map((c) => c.id);
   const remote = raw.remote || isRemoteText(location, raw.title);
   const company = raw.company ?? meta.company ?? "";
   const now = nowIso();
@@ -77,11 +76,11 @@ export function upsertJob(raw: RawJob, meta: { source: "public" | "nvoidai"; pro
        cities=excluded.cities,remote=excluded.remote,description=excluded.description,salary=excluded.salary,posted_at=excluded.posted_at,
        provider=excluded.provider,last_seen=excluded.last_seen,status='open'`,
     id, url, canonicalUrl(raw.applyUrl ?? raw.url), raw.title.trim(), company, meta.companyId ?? null, location, ` ${cities.join(" ")} `,
-    remote ? 1 : 0, (raw.description ?? "").slice(0, 8000), raw.salary ?? "", raw.postedAt ?? "", meta.source, meta.provider, now, now,
+    remote ? 1 : 0, (raw.description ?? "").slice(0, config.maxDescriptionChars), raw.salary ?? "", raw.postedAt ?? "", meta.source, meta.provider, now, now,
   );
   const rowid = one("SELECT rowid r FROM jobs WHERE id = ?", id).r;
   run("DELETE FROM jobs_fts WHERE rowid = ?", rowid);
-  run("INSERT INTO jobs_fts(rowid,title,company,description) VALUES(?,?,?,?)", rowid, foldText(raw.title), foldText(company), foldText((raw.description ?? "").slice(0, 8000)));
+  run("INSERT INTO jobs_fts(rowid,title,company,description) VALUES(?,?,?,?)", rowid, foldText(raw.title), foldText(company), foldText((raw.description ?? "").slice(0, config.maxDescriptionChars)));
   return { id, isNew: !existed };
 }
 
@@ -111,64 +110,6 @@ export function candidateJobs(ftsQuery: string, limit = 5000): Job[] {
      WHERE jobs_fts MATCH ? AND j.status='open' ORDER BY bm25(jobs_fts, 10, 2, 1) LIMIT ?`, ftsQuery, limit,
   ).map(rowToJob);
 }
-
-/** Browse the open company index with the filters used by the web catalogue. */
-export function browseJobs(filters: {
-  page?: number;
-  limit?: number;
-  query?: string;
-  location?: string;
-  company?: string;
-  provider?: string;
-  remote?: boolean;
-  sort?: string;
-}) {
-  const page = Math.min(100000, Math.max(1, Math.trunc(filters.page ?? 1)));
-  const limit = Math.min(100, Math.max(1, Math.trunc(filters.limit ?? 24)));
-  const where = ["status='open'"];
-  const values: (string | number)[] = [];
-  const addLike = (column: string, value?: string) => {
-    const text = value?.trim().slice(0, 180);
-    if (!text) return;
-    where.push(`${column} LIKE ?`);
-    values.push(`%${text}%`);
-  };
-
-  const query = filters.query?.trim().slice(0, 180);
-  if (query) {
-    where.push("(title LIKE ? OR company LIKE ? OR description LIKE ?)");
-    values.push(`%${query}%`, `%${query}%`, `%${query}%`);
-  }
-  if (filters.location?.trim()) {
-    where.push("(location LIKE ? OR cities LIKE ?)");
-    values.push(`%${filters.location.trim().slice(0, 120)}%`, `%${filters.location.trim().slice(0, 120)}%`);
-  }
-  addLike("company", filters.company);
-  if (filters.provider?.trim()) {
-    where.push("LOWER(provider)=LOWER(?)");
-    values.push(filters.provider.trim().slice(0, 80));
-  }
-  if (filters.remote !== undefined) {
-    where.push("remote=?");
-    values.push(filters.remote ? 1 : 0);
-  }
-
-  const clause = where.join(" AND ");
-  const total = Number(one(`SELECT COUNT(*) n FROM jobs WHERE ${clause}`, ...values)?.n ?? 0);
-  const order = filters.sort === "title"
-    ? "LOWER(title) ASC"
-    : filters.sort === "company"
-      ? "LOWER(company) ASC, LOWER(title) ASC"
-      : "COALESCE(NULLIF(posted_at,''), first_seen) DESC, first_seen DESC";
-  const jobs = rows(
-    `SELECT * FROM jobs WHERE ${clause} ORDER BY ${order} LIMIT ? OFFSET ?`,
-    ...values,
-    limit,
-    (page - 1) * limit,
-  ).map(rowToJob);
-
-  return { total, page, limit, jobs };
-}
 export const poolSize = (): number => one("SELECT COUNT(*) n FROM jobs WHERE status='open'").n;
 export function stats() {
   return {
@@ -197,12 +138,12 @@ export function markCrawled(id: number, status: string, jobCount: number) {
 }
 export function setAts(id: number, type: string, token: string) { run("UPDATE companies SET ats_type=?, ats_token=? WHERE id=?", type, token, id); }
 
-// ---- applications / profiles
-export const hasApplied = (jobId: string, profileId: string) => !!one("SELECT 1 x FROM applications WHERE job_id=? AND profile_id=?", jobId, profileId);
-export function addApplication(a: { jobId: string; profileId: string; title: string; company: string; url: string; status: string; method: string; notes?: string; score?: number }) {
-  run("INSERT OR REPLACE INTO applications VALUES(?,?,?,?,?,?,?,?,?,?)", a.jobId, a.profileId, a.title, a.company, a.url, a.status, a.method, a.notes ?? "", a.score ?? 0, nowIso());
+/** Register a discovered public job board (skips boards we already know). */
+export function addBoard(type: string, token: string): boolean {
+  if (one("SELECT 1 x FROM companies WHERE ats_type=? AND ats_token=?", type, token)) return false;
+  const pretty = token.split("|")[0].replace(/[-_.]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const name = one("SELECT 1 x FROM companies WHERE name=?", pretty) ? `${pretty} (${type})` : pretty;
+  upsertCompany({ name, atsType: type, atsToken: token });
+  return true;
 }
-export const listApplications = (profileId: string) => rows("SELECT * FROM applications WHERE profile_id=? ORDER BY applied_at DESC", profileId);
-export const saveProfile = (id: string, p: unknown) => run("INSERT OR REPLACE INTO profiles VALUES(?,?)", id, JSON.stringify(p));
-export const getProfile = (id: string): any | undefined => { const r = one("SELECT json FROM profiles WHERE id=?", id); return r ? JSON.parse(r.json) : undefined; };
-export const allProfiles = (): any[] => rows("SELECT json FROM profiles").map((r) => JSON.parse(r.json));
+

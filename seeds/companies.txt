@@ -105,7 +105,6 @@ Asana
 Intercom
 Zendesk
 HubSpot
-Gitlab
 Samsara
 Squarespace
 Wise
@@ -116,3 +115,261 @@ Klarna
 Spotify
 Palantir
 Anduril
+Info Edge
+Mobikwik
+FreshToHome
+Zopper
+Ninjacart
+Pepperfry
+Pocket FM
+Kuku FM
+Moj
+Josh
+Dailyhunt
+Inshorts
+Cashfree
+Razorpay Software
+Instamojo
+Chqbook
+Khatabook
+OkCredit
+Jar
+Fi Money
+Open
+Lendingkart
+Capital Float
+Indifi
+Vayana
+Perfios
+Signzy
+IDfy
+Karza
+HyperVerge
+Exotel
+Knowlarity
+Ozonetel
+Servify
+Zoomcar
+Vogo
+Bounce
+Yulu
+BluSmart
+Park+
+Spinny Cars
+Droom
+CarDekho
+Acko
+Digit Insurance
+InsuranceDekho
+Turtlemint
+Plum
+Onsurity
+Even Healthcare
+Innovaccer India
+Practo
+Pristyn Care
+Cult.fit
+HealthifyMe
+Tata Digital
+BigBasket
+Grofers
+Blinkit
+Country Delight
+Milkbasket
+Licious Foods
+FreshMenu
+Rebel Foods
+EatFit
+Box8
+Zepto Now
+Lenskart Solutions
+Bluestone
+Caratlane
+Boat Lifestyle
+Noise
+Sugar Cosmetics
+Wow Skin Science
+Purplle
+Mensa Brands
+Bira91
+Mamaearth Honasa
+Pidilite
+Udaan Commerce
+Jumbotail
+Zetwerk
+Infra.Market
+Moglix
+Bizongo
+OfBusiness
+Darwinbox
+Keka
+greytHR
+Zoho
+Freshworks Inc
+Sprinklr India
+LambdaTest
+Postman Inc
+Hasura Inc
+Chargebee Inc
+Clevertap
+MoEngage
+WebEngage
+Netcore
+Leadsquared
+Yellow.ai
+Haptik
+Uniphore
+Observe.AI
+Sarvam
+Krutrim
+Scaler
+Newton School
+Masai
+Coding Ninjas
+PhysicsWallah
+Testbook
+Embibe
+Toppr
+Cuemath
+Eduonix
+Simplilearn Solutions
+Great Learning
+Harappa
+Imarticus
+Nagarro
+Coforge
+Genpact
+EXL
+Concentrix
+Teleperformance
+Tech Mahindra
+HCLTech
+Wipro
+Infosys
+TCS
+LTIMindtree
+Mphasis
+Persistent Systems
+Hexaware
+Zensar
+Birlasoft
+Cyient
+Sonata Software
+KPIT
+Mastek
+Newgen Software
+Quest Global
+GlobalLogic
+EPAM
+Thoughtworks
+Publicis Sapient
+Optum
+Adobe
+Samsung
+Ericsson
+Siemens
+Bosch
+Deloitte
+PwC
+EY
+KPMG
+Accenture
+Capgemini
+Cognizant
+IBM
+Microsoft
+Oracle
+SAP
+Salesforce
+ServiceNow
+VMware
+Cisco
+Intel
+AMD
+Nvidia
+Qualcomm
+Micron
+Texas Instruments
+American Express
+Mastercard
+Visa
+Goldman Sachs
+JP Morgan
+Morgan Stanley
+Barclays
+HSBC
+Standard Chartered
+Wells Fargo
+Citi
+Bank of America
+Deutsche Bank
+UBS
+# ---- Gulf, Pakistan, Singapore, Germany, Australia, Russia, Ukraine, UK, Canada (names are probed on public job boards automatically)
+Careem
+Noon
+Talabat
+Property Finder
+Bayut
+Tabby
+Tamara
+Jahez
+Salla
+Foodics
+Zid
+Lean Technologies
+Systems Limited
+NetSol
+10Pearls
+Arbisoft
+Folio3
+VentureDive
+Afiniti
+Daraz
+Bykea
+Airlift
+Sea Group
+Shopee
+Lazada
+Razer
+Carousell
+PropertyGuru
+Ninja Van
+Nium
+Airwallex
+Zalando
+Delivery Hero
+Celonis
+HelloFresh
+Trade Republic
+Personio
+GetYourGuide
+Auto1
+Contentful
+Sennder
+Babbel
+SoundCloud
+Canva
+Afterpay
+Culture Amp
+SafetyCulture
+Xero
+Finder
+REA Group
+Employment Hero
+Yandex
+Ozon
+JetBrains
+Kaspersky
+Grammarly
+Ajax Systems
+Preply
+People.ai
+Jooble
+Depositphotos
+Competera
+Reface
+Deliveroo
+Octopus Energy
+Wealthsimple
+Faire
+Clio

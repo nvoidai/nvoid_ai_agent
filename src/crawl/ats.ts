@@ -1,6 +1,6 @@
 import { config, type AtsType } from "../config.js";
 import type { RawJob } from "../db.js";
-import { getJson } from "./http.js";
+import { getJson, postJson } from "./http.js";
 import { stripHtml } from "./jsonld.js";
 
 const url = (type: AtsType, token: string, offset = 0) =>
@@ -25,6 +25,8 @@ export function detectAts(text: string): { type: AtsType; token: string } | unde
   if (m && m[1] !== "www") return { type: "bamboohr", token: m[1] };
   m = text.match(/\/\/([a-z0-9-]+)\.breezy\.hr/i);
   if (m && m[1] !== "www") return { type: "breezy", token: m[1] };
+  m = text.match(/([a-z0-9-]+)\.(wd\d+)\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Za-z]{2}\/)?([A-Za-z0-9_-]+)/i);
+  if (m && !["wday", "login"].includes(m[3].toLowerCase())) return { type: "workday", token: `${m[1]}|${m[2]}|${m[3]}` };
   return undefined;
 }
 
@@ -66,6 +68,32 @@ export async function fetchAts(type: AtsType, token: string, company: string): P
         });
       }
       if (items.length < 100) break;
+    }
+    return out;
+  }
+  if (type === "workday") {
+    // Workday career sites (HCL, Genpact, Adobe, many large employers): token = tenant|wdN|site
+    const [tenant, wd, site] = token.split("|");
+    const host = `${tenant}.${wd}.myworkdayjobs.com`;
+    const fill = (tpl: string, path = "") => tpl.replace("{host}", host).replace("{tenant}", tenant).replace("{site}", site).replace("{path}", path);
+    const out: RawJob[] = [];
+    let details = 0;
+    for (let offset = 0; offset < 1000; offset += 20) {
+      const d = await postJson(fill(config.atsUrls.workday), { appliedFacets: {}, limit: 20, offset, searchText: "" });
+      const posts: any[] = d.jobPostings ?? [];
+      for (const j of posts) {
+        let location: string = j.locationsText ?? "";
+        let description = (j.bulletFields ?? []).join(" ");
+        if (/^\d+\s+locations?$/i.test(location) && j.externalPath && details++ < 120) { // "2 Locations": ask the job itself where
+          try {
+            const info = (await getJson(fill(config.atsUrls.workdayDetail, j.externalPath))).jobPostingInfo ?? {};
+            location = [info.location, ...(info.additionalLocations ?? [])].filter(Boolean).join(" | ") || location;
+            if (info.jobDescription) description = stripHtml(String(info.jobDescription)).slice(0, 8000);
+          } catch { /* keep the short text */ }
+        }
+        out.push({ title: j.title, company, location, url: `https://${host}/en-US/${site}${j.externalPath}`, description: description || undefined, postedAt: j.postedOn });
+      }
+      if (posts.length < 20) break;
     }
     return out;
   }

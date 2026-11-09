@@ -1,6 +1,7 @@
 import { config, type AtsType } from "../config.js";
 import { closeMissing, expireStale, listCompanies, markCrawled, nowIso, setAts, upsertJob, type CompanyRow, type RawJob } from "../db.js";
 import { detectAts, fetchAts } from "./ats.js";
+import { servedLocation } from "../geo.js";
 import { crawlGeneric } from "./generic.js";
 
 export interface CrawlResult { company: string; found: number; added: number; closed: number; status: string }
@@ -27,14 +28,16 @@ export async function crawlCompany(c: CompanyRow): Promise<CrawlResult> {
       if (!c.ats_type) setAts(c.id, ats.type, ats.token);
     }
 
-    let added = 0;
+    let added = 0, kept = 0;
     for (const r of raws) {
       if (!r.url || !r.title) continue;
+      if (!servedLocation(r.location, !!r.remote)) continue;
+      kept++;
       if (upsertJob(r, { source: "public", provider, companyId: c.id, company: c.name }).isNew) added++;
     }
     const closed = complete ? closeMissing(c.id, started) : 0;
-    markCrawled(c.id, "ok", raws.length);
-    return { company: c.name, found: raws.length, added, closed, status: "ok" };
+    markCrawled(c.id, "ok", kept);
+    return { company: c.name, found: kept, added, closed, status: "ok" };
   } catch (e) {
     const msg = (e as Error).message.slice(0, 200);
     markCrawled(c.id, "error: " + msg, c.job_count);
@@ -42,10 +45,19 @@ export async function crawlCompany(c: CompanyRow): Promise<CrawlResult> {
   }
 }
 
-/** Crawl companies that are due (never crawled, or older than CRAWL_INTERVAL_HOURS). */
+/** Hot boards (have relevant jobs) every CRAWL_INTERVAL_HOURS, cold boards (none) every COLD_CRAWL_DAYS. */
+export function dueCompanies(force = false, now = Date.now()): CompanyRow[] {
+  const hot = config.crawlIntervalHours * 3_600_000, cold = config.coldCrawlDays * 86_400_000;
+  return listCompanies().filter((c) => {
+    if (force || !c.last_crawled) return true;
+    const age = now - Date.parse(c.last_crawled);
+    return age > (c.job_count > 0 || c.last_status?.startsWith("error") ? hot : cold);
+  });
+}
+
+/** Crawl the companies that are due. */
 export async function crawlDue(opts: { force?: boolean; log?: (r: CrawlResult) => void } = {}): Promise<CrawlResult[]> {
-  const cutoff = Date.now() - config.crawlIntervalHours * 3_600_000;
-  const due = listCompanies().filter((c) => opts.force || !c.last_crawled || Date.parse(c.last_crawled) < cutoff);
+  const due = dueCompanies(opts.force);
   const results: CrawlResult[] = [];
   let i = 0;
   await Promise.all(

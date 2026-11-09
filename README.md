@@ -1,134 +1,97 @@
-# nvoid-engine
+# nvoid-jobs-api
 
-The job engine for nvoidai.com. **It owns its data.** It crawls public company career pages itself, stores every job in its own
-database, and answers "job title + city" searches from that index in milliseconds. No job-search API, no Serper, no Apify,
-no keys, no accounts.
+A small, stateless job-search API. **You send a job title and a city; it returns public jobs for that exact input**, each with a
+two-line summary and the link to the source. Nothing is stored: no database, no files, no sockets. Results are fetched live from public
+sources and kept in a short memory cache so repeat requests take milliseconds.
 
 ```
-company list --crawl--> own job index (SQLite + full-text search) --search--> title + city results
-                                  ^                                          |--> auto-apply (public + nvoidai.com jobs)
-        nvoidai.com jobs (push) --+                                          |--> morning recommendation mail (your SMTP)
-                                                                             '--> recruiter: rank applicants
+GET /v1/jobs?title=nodejs developer&country=IN&city=Noida&page=1&limit=20
 ```
 
-## Why searches finally return the right jobs
-- **A real index.** Crawling happens in the background (every 12 h). Searching never waits on the internet and never comes back empty because a site was slow.
-- **City intelligence** (`src/geo.ts`): Delhi = New Delhi = South Delhi = Connaught Place...; Gurgaon/Noida/Ghaziabad rank as *nearby*; "Delhi NCR" matches all of them; Bangalore = Bengaluru; Bombay = Mumbai; 45 Indian cities with localities. Remote jobs rank below local ones.
-- **Title intelligence** (`src/titles.ts`): developer = engineer = programmer = SDE; back-end = backend; "Java Developer" also finds "Backend Engineer (Java)" and "Software Engineer" whose description is Java. Senior/junior mismatches are down-ranked.
-- Closed jobs disappear: a job that vanishes from the company's board is closed on the next crawl.
-
-## Quick start
+## Run
 ```bash
-node -v                      # needs >= 22.13
 npm install
-npx playwright install --with-deps chromium     # only for auto-apply
-cp .env.example .env         # change API_KEY
-npm run sync                 # seeds/companies.txt -> finds each company's job board -> crawls -> stores jobs in the database
-npm run search -- "java developer" "delhi"
-npm run stats
-npm test                     # whole system against a local mock internet (about 1 minute)
+cp .env.example .env
+npm run build && npm start               # or: npm run dev
+npm run search -- "nodejs developer" IN Noida     # try it from the terminal
+npm test                                 # 60+ checks against a mock internet
 ```
-Server: `npm run build && npm start` or `docker compose up -d --build`. It crawls on start and every `CRAWL_INTERVAL_HOURS`.
+Needs Node >= 22.13. No keys required.
 
-## Growing the index (this is what makes results richer)
-The engine finds jobs at the companies it knows. More companies = more jobs.
-- Add names to `seeds/companies.txt`, run `npm run seed`. Supported public boards: Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee.
-- Any other company: `npm run add-company -- "Acme" "https://acme.com/careers"`. The generic crawler reads schema.org `JobPosting` data, follows job links and sitemap entries, and obeys `robots.txt`. If the page turns out to embed a hosted board, it switches to that board's API automatically.
-- API: `POST /companies`, `POST /companies/seed`.
-
-## nvoidai.com integration
-| Need | How |
-|---|---|
-| Jobs posted by recruiters on your platform | `POST /internal/jobs {jobs:[{externalId,title,company,location,description,remote}]}` from your backend. They rank first (+8). `DELETE /internal/jobs/:externalId` when closed. |
-| Apply to an internal job | engine calls `INTERNAL_APPLY_URL` with `{jobId, jobUrl, profile}`; your backend creates the application and tells the recruiter |
-| Apply to a public company job | headless browser fills the form with the profile + resume (`src/apply/applier.ts`) |
-| Status of applications | `GET /applications/:profileId` (internal + public only) |
-| Morning mail | `emailRecommendations: true` in the profile. Sent through YOUR SMTP at `RECO_HOUR`; without SMTP it is written to `data/outbox/` |
-| Recruiter shortlist | `POST /recruiter/rank {jobId | job, candidates:[{id,name,skills,experienceYears,city,currentTitle,experience:[...]}]}` returns candidates sorted with reasons |
-
-## API (header `x-api-key`)
-`GET /search?title=java developer&city=delhi&page=1&limit=20[&remote=false][&source=nvoidai][&experience=3]` |
-`GET /stats` | `PUT /profile` | `POST /agent/auto {profileId,title?,city?}` | `GET /applications/:id` |
-`POST /recommendations/send {profileId}` | `POST /crawl/run {force}` | `POST /recruiter/rank`
-
-## Auto mode rules
-Profile `autoApply: true` -> after every crawl the engine applies to the best matches (score >= `MIN_APPLY_SCORE`, max `MAX_APPLICATIONS_PER_RUN`, 30 s apart), never twice. It never invents answers: a required question that is not in the profile (`extra` holds notice period, CTC, links...) means the job is skipped and logged `needs manual`. Captcha and login pages are skipped and logged. Senior/junior mismatches and "needs N+ years" jobs are down-ranked.
-
-## Honest limits
-- **Naukri, LinkedIn, Apna, Indeed** show their jobs only behind their own logins/APIs. The engine does not scrape them, so it cannot list them and the bot never applies there. The morning mail therefore has two sections: nvoidai.com and company career pages. If you ever get a legal feed from such a platform, add it as one more source that calls `upsertJob()`.
-- Coverage = the companies you list. 100 companies is a start; thousands is better. The seed list probes company names automatically, but a company that is not on a supported board needs its careers URL added once.
-- Some forms add captchas or email codes; those are logged, not bypassed.
-- Storage is SQLite (built into Node, zero setup, tested at 10,000 jobs in 60 ms). For several hundred thousand jobs, move `src/db.ts` to PostgreSQL full-text search; all other code talks only to the functions in that file.
-
-
----
-
-# Live search (real-time, nothing stored)
-
-Alongside the stored company pool, the engine can search **live public job feeds** and stream results to the browser
-the moment each source answers. Nothing from live search is written to the database.
-
-```
-browser <--WebSocket /ws (or SSE /live)-- engine --parallel--> 11 live sources (+ optional stored companies pool, shown first)
-```
-
-## Sources
-| Live sources (no key, no account) | |
-|---|---|
-| Remotive, Arbeitnow, Remote OK, We Work Remotely, Working Nomads, Himalayas, Jobicy, The Muse | public job feeds / APIs |
-| HN "Who is hiring", HN Jobs (YC startups) | Hacker News public APIs |
-| Web search | free search for job pages hosted on Greenhouse / Lever / Ashby / Workable, read through their structured job data |
-
-Company pool (stored, crawled from `companies.txt`): Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, BambooHR,
-Breezy, plus any careers page with schema.org job data. That is 11 live sources + 8 job-board platforms (thousands of companies).
-
-Rules that keep the stream clean: every source runs in parallel with its own deadline (`LIVE_TIMEOUT_MS`), a broken or slow
-source is reported (`error` / `timeout`) and never delays the others, the same job from two sites is sent once, remote jobs
-restricted to one country (USA only, Germany only) are hidden unless that is your country, jobs are scored with the same
-title + city rules as stored search, and a cancelled search stops instantly. Big feeds are cached in memory for 10 minutes so
-many users searching at once cause one request to each site.
-
-## Protocol
-Your backend (holds the API key) gets a 5-minute token: `POST /live/token` with header `x-api-key`. The browser then connects:
-```js
-const ws = new WebSocket(`wss://api.nvoidai.com/ws?token=${token}`);
-ws.onopen = () => ws.send(JSON.stringify({ type: "search", id: "q1", title: "java developer", city: "delhi", pool: true }));
-// <- {id,type:"started", sources:[...]}
-// <- {id,type:"jobs",   source:"themuse", jobs:[{id,title,company,location,url,score,geo,source,applyable,...}]}   (many, as each source answers)
-// <- {id,type:"source", source:"himalayas", status:"ok"|"error"|"timeout", count, ms}
-// <- {id,type:"done",   total, ms}
-ws.send(JSON.stringify({ type: "cancel", id: "q1" }));
-```
-Options: `city`, `remote:false`, `experience:3`, `minScore:50`, `pool:true` (stored pool first), `sources:["remotive","web"]`.
-Same thing as Server-Sent Events: `GET /live?title=java developer&city=delhi&token=...` (works with `EventSource`).
-`GET /live/sources` lists source ids. Try it in the browser: open `examples/live-demo.html`.
-
-Next.js hook sketch:
-```ts
-export function useLiveJobs(token: string) {
-  const [jobs, setJobs] = useState<Map<string, any>>(new Map());
-  const [status, setStatus] = useState<Record<string, string>>({});
-  const ws = useRef<WebSocket>();
-  const search = (title: string, city: string) => {
-    ws.current?.close(); setJobs(new Map()); setStatus({});
-    const id = crypto.randomUUID();
-    const s = (ws.current = new WebSocket(`${WS_URL}/ws?token=${token}`));
-    s.onopen = () => s.send(JSON.stringify({ type: "search", id, title, city, pool: true }));
-    s.onmessage = (m) => { const e = JSON.parse(m.data); if (e.id !== id) return;
-      if (e.type === "jobs") setJobs((p) => new Map([...p, ...e.jobs.map((j: any) => [j.id, j])]));
-      if (e.type === "source") setStatus((p) => ({ ...p, [e.source]: e.status })); };
-  };
-  return { jobs: [...jobs.values()].sort((a, b) => b.score - a.score), status, search };
+## Response
+```jsonc
+{
+  "query":  { "title": "Node.js Developer", "titleSlug": "nodejs-developer", "category": "Software Engineering",
+              "country": { "code": "IN", "name": "India" }, "city": { "name": "Noida", "slug": "noida" }, "remote": true, "sort": "relevance" },
+  "page": 1, "limit": 20, "total": 137, "totalPages": 7, "hasNext": true, "hasPrev": false,
+  "meta": {
+    "exactMatches": 42,
+    "fallback": null,                        // null | "nearby" | "country" | "remote" | "related_title"  (only when exact results are scarce)
+    "counts": { "exact": 42, "nearby": 18, "country": 30, "remote": 40, "relatedTitle": 7 },
+    "complete": true, "cached": false, "stale": false, "generatedAt": "...", "expiresAt": "...",
+    "sources": { "remotive": { "status": "ok", "count": 3, "ms": 240 }, "himalayas": { "status": "error", "count": 0, "ms": 90, "error": "500 himalayas.app" } },
+    "notes": []
+  },
+  "jobs": [{
+    "id": "f1a706611c80ba7d", "title": "Node.js Developer", "company": "Acme",
+    "location": { "raw": "Noida, Uttar Pradesh, India", "city": "Noida", "countryCode": "IN" },
+    "remote": false,
+    "match": { "title": "exact", "location": "exact" },       // title: exact | related    location: exact | nearby | country | remote | unknown
+    "score": 95.0,
+    "summary": "Build APIs with Node.js and Express. Great team.",   // at most two sentences; no full description
+    "postedAt": "2026-11-02T07:00:00.000Z", "employmentType": "full_time",
+    "salary": { "min": 250000, "max": 350000, "currency": "INR", "raw": null },
+    "source": { "id": "remotive", "name": "Remotive", "type": "feed" },
+    "url": "https://source-site/job/123"                 // the source link: details and applying happen there
+  }]
 }
 ```
+Parameters: `title` (required), `country` (code, name, slug or native name: `IN`, `india`, `Россия`), `city` (any alias: `Bangalore`, `Gurugram`, `Москва`, `Delhi NCR`),
+`page`, `limit` (max 50), `remote=false` (hide remote-only jobs), `sort=relevance|date`, `jsonld=true` (adds a schema.org `ItemList`).
+SEO-friendly path form: `/v1/jobs/india/noida/nodejs-developer` (`all` = no city). Titles accept slugs. Paging is consistent: pages come from one cached, ranked list.
 
-## Why LinkedIn, Naukri, Indeed and Apna are not sources
-Those sites show jobs only to logged-in users, block automated access, and forbid scraping in their terms. A scraper for them
-would break within days and put nvoidai.com at legal risk. Their jobs are usually also posted on the employer's own career page,
-which the company pool crawls. If you obtain an official feed or partnership from one of them, add it as one more entry in
-`src/live/sources.ts` (an object with `id`, `name` and `fetch()` that returns jobs).
+## "Never fails": how it behaves
+1. Every source runs in parallel with its own timeout. A slow or broken source is reported in `meta.sources` and never delays or breaks the answer. You get HTTP 200 with what is available, by `FAST_DEADLINE_MS`; slow sources finish in the background and complete the cache for the next request (`meta.complete`).
+2. Results are ranked: exact city, then nearby (Noida for Delhi), then the rest of the country, then open remote jobs. Jobs located in another country, or "Remote - Germany" for an Indian search, are never shown.
+3. If exact results are scarce (`MIN_RESULTS`), it also searches the related title (the category's core title, or the title's core word: "underwater welder" -> "welder"). Those jobs are labelled `match.title: "related"` and `meta.fallback: "related_title"`.
+4. If every source is down, the last good result is served (`meta.stale: true`, up to `STALE_MAX_HOURS`).
+5. Unknown country/city/title is accepted and noted, never rejected. The country is inferred from the city when possible.
+6. If the web really has nothing, you get an empty list with a note. The API never invents jobs.
+
+## Catalog (for your pages and sitemap)
+26 countries, 296 cities, 387 job titles in 18 categories. `npm run catalog` prints it.
+| Endpoint | Returns |
+|---|---|
+| `GET /v1/catalog/countries` | countries with codes, slugs, currency |
+| `GET /v1/catalog/countries/IN/cities` | cities (with `popular` flag) |
+| `GET /v1/catalog/titles?category=&q=&page=&limit=` | titles with slugs |
+| `GET /v1/catalog/categories` | the 18 categories |
+| `GET /v1/catalog/combos?country=IN&page=&limit=` | every title x city for a country with a ready `path` for your pages |
+| `GET /sitemap-index.xml?base=https://nvoidai.com&countries=IN,AE` | sitemap index, one file per country |
+| `GET /sitemaps/IN-1.xml?base=https://nvoidai.com&template=/jobs/{country}/{city}/{title}` | sitemap: one `<url>` per title x city |
+
+Sitemap files list the combinations (8,514 for India); fetch them at build time and serve them from your own domain.
+SEO notes: use `ItemList` markup (`jsonld=true`) on listing pages; `JobPosting` markup is only correct on a page where the job can be applied for. Avoid indexing pages with no results: skip a combination when `meta.counts.exact` is 0, or mark the page `noindex`.
+
+## Sources (all keyless and public)
+| Where | Sources |
+|---|---|
+| Every country | Remotive, Remote OK, We Work Remotely, Working Nomads, Himalayas, Jobicy (remote/worldwide jobs) |
+| Germany | Bundesagentur für Arbeit (full German job market), Arbeitnow |
+| Singapore | MyCareersFuture (government portal) |
+| Russia, Kazakhstan, Ukraine | hh.ru API (city + whole country, Russian title variants), DOU.ua feed for Ukraine |
+| US, UK, Canada | The Muse |
+| India, Gulf, Pakistan, Australia and the rest | free web search for public job pages on company job boards (Greenhouse, Lever, Ashby, Workable and others), read through their structured data |
+| Optional | company boards kept in RAM (below) |
+
+## No storage
+Nothing is written to disk. Results live in a memory cache (`CACHE_TTL_MINUTES`, bounded by `CACHE_MAX_ENTRIES`) and are lost on restart.
+Optional coverage booster: `npm run boards:build` discovers thousands of company job boards (Common Crawl, web search, company websites; see `seeds/`)
+and saves **a list of companies** to `data/boards.json` (no jobs). At start the server loads those companies' jobs into **RAM only** and refreshes them hourly,
+so searches can include them instantly. Skip this and the API still works from the live sources.
 
 ## Honest limits
-- The live feeds are mostly **remote / worldwide** boards. For city searches (Delhi) the strongest results come from the company pool, which is why `pool:true` is recommended.
-- Every live source was tested against mock responses shaped like the real ones, not against the real sites (my sandbox has no internet). If a real site changed its format, that one source shows `error` and the rest keep working; send me the status and I will fix the adapter.
-- Free web search can be rate-limited by the search site; it is gated (one query at a time, cached) and its failure shows as `web: error`.
+- The dominant job portals in India, the Gulf, Pakistan and Australia (Naukri, LinkedIn, Indeed, Bayt, Rozee, Seek...) require login and block automated access, and their terms forbid scraping, so they are not sources. For those countries results come from remote feeds, web search of company job boards, and the optional company-board list. Expect fewer exact local matches there than in Germany, Singapore or Russia, where a national or open API exists. `meta.counts` and `match` show exactly what you got.
+- All sources were tested against mock responses shaped like the real ones, not the live sites. If a site changed its format, that source shows `error` in `meta.sources` and the rest keep working.
+- "Complete" means complete for what these public sources expose, not every job on the internet.
+- A city can appear under a different spelling in a source; `src/catalog/countries.ts` is where to add aliases and cities, `src/catalog/titles.ts` for titles.

@@ -1,0 +1,87 @@
+# Company websites. `npm run discover` finds each one's careers page, and if it is hosted on a public job board
+# (Greenhouse, Lever, Workday, ...) crawls the whole board. Format:  domain  |  Company name (optional)  |  Cities (optional)
+# Add as many as you like: every employer you add makes search results more complete.
+hcltech.com | HCLTech | Noida
+genpact.com | Genpact | Noida,Gurgaon
+exlservice.com | EXL | Noida,Gurgaon
+nagarro.com | Nagarro | Gurgaon,Noida
+coforge.com | Coforge | Noida
+concentrix.com | Concentrix | Gurgaon,Noida
+paytm.com | Paytm | Noida
+policybazaar.com | PolicyBazaar | Gurgaon
+makemytrip.com | MakeMyTrip | Gurgaon
+oyorooms.com | OYO | Gurgaon
+mobikwik.com | MobiKwik | Gurgaon
+zomato.com | Zomato | Gurgaon
+swiggy.com | Swiggy | Bengaluru
+wipro.com | Wipro
+infosys.com | Infosys
+tcs.com | TCS
+techmahindra.com | Tech Mahindra | Noida
+ltimindtree.com | LTIMindtree
+mphasis.com | Mphasis
+persistent.com | Persistent Systems
+hexaware.com | Hexaware
+zensar.com | Zensar
+birlasoft.com | Birlasoft | Noida
+cyient.com | Cyient
+sonata-software.com | Sonata Software
+kpit.com | KPIT
+mastek.com | Mastek
+newgensoft.com | Newgen Software | Noida
+globallogic.com | GlobalLogic | Noida,Gurgaon
+epam.com | EPAM
+thoughtworks.com | Thoughtworks | Gurgaon
+sapient.com | Publicis Sapient | Gurgaon,Noida
+optum.com | Optum | Gurgaon,Noida
+adobe.com | Adobe | Noida
+samsung.com | Samsung | Noida
+ericsson.com | Ericsson | Gurgaon
+siemens.com | Siemens
+bosch.in | Bosch
+deloitte.com | Deloitte
+pwc.in | PwC
+ey.com | EY
+kpmg.com | KPMG
+accenture.com | Accenture
+capgemini.com | Capgemini | Noida
+cognizant.com | Cognizant
+ibm.com | IBM
+oracle.com | Oracle
+sap.com | SAP
+servicenow.com | ServiceNow
+vmware.com | VMware
+cisco.com | Cisco
+intel.com | Intel
+amd.com | AMD
+nvidia.com | NVIDIA
+qualcomm.com | Qualcomm
+micron.com | Micron
+americanexpress.com | American Express | Gurgaon
+mastercard.com | Mastercard | Gurgaon
+visa.com | Visa
+goldmansachs.com | Goldman Sachs
+jpmorgan.com | JP Morgan
+morganstanley.com | Morgan Stanley
+barclays.com | Barclays
+hsbc.com | HSBC
+standardchartered.com | Standard Chartered
+wellsfargo.com | Wells Fargo
+citigroup.com | Citi
+bankofamerica.com | Bank of America
+db.com | Deutsche Bank
+ubs.com | UBS
+bajajfinserv.in | Bajaj Finserv
+infoedge.in | Info Edge | Noida
+cars24.com | Cars24 | Gurgaon
+zoho.com | Zoho
+freshworks.com | Freshworks
+sprinklr.com | Sprinklr | Gurgaon
+clevertap.com | CleverTap
+leadsquared.com | LeadSquared
+yellow.ai | Yellow.ai
+haptik.ai | Haptik
+physicswallah.live | PhysicsWallah | Noida
+testbook.com | Testbook | Noida
+scaler.com | Scaler
+codingninjas.com | Coding Ninjas | Noida,Gurgaon
