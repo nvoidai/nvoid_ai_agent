@@ -1,7 +1,7 @@
 import express from "express";
 import { cityList, combos, countryList, CATEGORIES, TITLES } from "./catalog/index.js";
 import { config } from "./config.js";
-import { poolSize } from "./db.js";
+import { one, poolSize, rows } from "./db.js";
 import { resolveCountry } from "./geo.js";
 import { cacheStats, findJobs, type JobsRequest } from "./query.js";
 import { ALL_SOURCES, selectSources } from "./sources/index.js";
@@ -42,6 +42,92 @@ export function createApp() {
   app.get("/v1/jobs", (req, res) => jobs(req, res, req.query));
   // SEO-friendly path: /v1/jobs/india/noida/nodejs-developer   (use "all" for no city)
   app.get("/v1/jobs/:country/:city/:title", (req, res) => jobs(req, res, { ...req.query, country: req.params.country, city: /^(all|any|-)$/i.test(req.params.city) ? undefined : req.params.city, title: req.params.title }));
+
+  // ---------------- indexed company-board catalogue ----------------
+  // Unlike /v1/jobs (live title/location search), this endpoint browses every open
+  // record already collected by the company-board crawler.
+  app.get("/v1/index/jobs", (req, res) => {
+    if (!rateOk(String(req.ip))) return err(res, 429, "rate_limited", "too many requests, slow down");
+
+    const page = int(req.query.page, 1, 1, 100_000);
+    const limit = int(req.query.limit, 24, 1, 100);
+    const q = String(req.query.q ?? "").trim().slice(0, 160);
+    const location = String(req.query.location ?? "").trim().slice(0, 120);
+    const company = String(req.query.company ?? "").trim().slice(0, 120);
+    const provider = String(req.query.provider ?? "").trim().slice(0, 80);
+    const remote = String(req.query.remote ?? "");
+    const sort = String(req.query.sort ?? "newest");
+
+    const where = ["j.status = 'open'"];
+    const args: Array<string | number> = [];
+    const terms = q.split(/\\s+/).filter(Boolean).slice(0, 8);
+    for (const term of terms) {
+      where.push("(j.title LIKE ? OR COALESCE(j.company, '') LIKE ? OR COALESCE(j.description, '') LIKE ?)");
+      const pattern = `%${term}%`;
+      args.push(pattern, pattern, pattern);
+    }
+    if (location) { where.push("COALESCE(j.location, '') LIKE ?"); args.push(`%${location}%`); }
+    if (company) { where.push("COALESCE(j.company, '') LIKE ?"); args.push(`%${company}%`); }
+    if (provider) { where.push("LOWER(COALESCE(j.provider, '')) = LOWER(?)"); args.push(provider); }
+    if (remote === "true") where.push("j.remote = 1");
+    if (remote === "false") where.push("j.remote = 0");
+
+    const predicate = where.join(" AND ");
+    const count = one(`SELECT COUNT(*) AS total FROM jobs j WHERE ${predicate}`, ...args);
+    const total = Number(count?.total ?? 0);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const offset = (page - 1) * limit;
+    const orderBy = sort === "company"
+      ? "COALESCE(j.company, '') COLLATE NOCASE ASC, j.title COLLATE NOCASE ASC"
+      : sort === "title"
+        ? "j.title COLLATE NOCASE ASC, COALESCE(j.company, '') COLLATE NOCASE ASC"
+        : "CASE WHEN j.posted_at <> '' THEN j.posted_at ELSE j.first_seen END DESC";
+
+    const records = rows(
+      `SELECT j.id, j.title, j.company, j.location, j.url, j.apply_url, j.description,
+              j.salary, j.remote, j.posted_at, j.first_seen, j.last_seen, j.provider, j.source
+       FROM jobs j WHERE ${predicate}
+       ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+      ...args, limit, offset
+    ).map((job) => ({
+      id: job.id,
+      title: job.title,
+      company: job.company || null,
+      location: job.location || "",
+      url: job.url,
+      applyUrl: job.apply_url || job.url,
+      description: job.description || "",
+      salary: job.salary || "",
+      remote: Boolean(job.remote),
+      postedAt: job.posted_at || null,
+      firstSeen: job.first_seen || null,
+      lastSeen: job.last_seen || null,
+      provider: job.provider || "",
+      source: job.source || ""
+    }));
+
+    const providers = rows(
+      "SELECT provider, COUNT(*) AS count FROM jobs WHERE status = 'open' GROUP BY provider ORDER BY count DESC, provider ASC"
+    ).map((item) => ({ id: item.provider || "", count: Number(item.count) }));
+
+    res.setHeader("cache-control", "no-store");
+    res.json({
+      page, limit, total, totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+      jobs: records,
+      facets: { providers },
+      generatedAt: new Date().toISOString()
+    });
+  });
+
+  app.get("/v1/index/stats", (_req, res) => {
+    const summary = one("SELECT COUNT(*) AS total FROM jobs WHERE status = 'open'");
+    res.setHeader("cache-control", "no-store");
+    res.json({ openJobs: Number(summary?.total ?? 0), providers: rows(
+      "SELECT provider, COUNT(*) AS count FROM jobs WHERE status = 'open' GROUP BY provider ORDER BY count DESC"
+    ) });
+  });
 
   // ---------------- catalog ----------------
   app.get("/v1/catalog/countries", (_req, res) => res.json({ total: countryList().length, countries: countryList() }));
