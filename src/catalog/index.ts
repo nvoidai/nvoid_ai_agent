@@ -14,3 +14,4 @@ export function combos(cc: string, includeMinor = false) {
   const cities = c.cities.filter((x) => includeMinor || !x.minor);
   return cities.flatMap((city) => TITLES.map((t) => ({ title: t.name, titleSlug: t.slug, category: t.category, city: city.name, citySlug: slugify(city.name), countryCode: c.code, countrySlug: c.slug })));
 }
+export { SKILLS } from "./skills.js";

@@ -1,6 +1,6 @@
 import * as cheerio from "cheerio";
 import { config } from "../config.js";
-import type { RawJob } from "../db.js";
+import type { RawJob } from "../types.js";
 import { detectAts } from "./ats.js";
 import { getText } from "./http.js";
 import { parseJobPostings } from "./jsonld.js";

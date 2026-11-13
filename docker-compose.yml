@@ -1,0 +1,21 @@
+# docker compose up -d --build        (put API_KEY / ADMIN_API_KEY in a .env file next to this one)
+services:
+  redis:
+    image: redis:7-alpine
+    # noeviction: Redis must never silently throw jobs away to make room. 1gb holds ~300k jobs; raise it for more.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "1gb", "--maxmemory-policy", "noeviction"]
+    volumes: ["redis-data:/data"]
+    restart: unless-stopped
+  api:
+    build: .
+    environment: { ROLE: api, REDIS_URL: "redis://redis:6379", NODE_ENV: production, API_KEY: "${API_KEY}", ADMIN_API_KEY: "${ADMIN_API_KEY:-}", TRUST_PROXY: "1" }
+    ports: ["3100:3100"]
+    depends_on: [redis]
+    restart: unless-stopped
+  worker:
+    build: .
+    environment: { ROLE: worker, REDIS_URL: "redis://redis:6379", WORKER_CONCURRENCY: "6" }
+    depends_on: [redis]
+    restart: unless-stopped
+volumes:
+  redis-data:

@@ -1,5 +1,5 @@
 import { config } from "../config.js";
-import { addBoard } from "../db.js";
+import { addBoard } from "../registry.js";
 import { detectAts } from "../crawl/ats.js";
 import { ddgGate, ddgSearch } from "../sources/ddg.js";
 
@@ -15,7 +15,7 @@ export async function discoverByLocation(opts: { cities?: string[]; titles?: str
       queries++;
       try {
         const hits = await ddgGate(() => ddgSearch(`site:${host} ${city} ${title}`, p * 30));
-        for (const h of hits) { const ats = detectAts(h.url); if (ats && addBoard(ats.type, ats.token)) { added++; cityAdded++; } }
+        for (const h of hits) { const ats = detectAts(h.url); if (ats && (await addBoard(ats.type, ats.token))) { added++; cityAdded++; } }
         if (!hits.length) break;
       } catch { failed++; break; }
     }

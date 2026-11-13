@@ -1,5 +1,5 @@
 import { config, type AtsType } from "../config.js";
-import type { RawJob } from "../db.js";
+import type { RawJob } from "../types.js";
 import { getJson, postJson } from "./http.js";
 import { stripHtml } from "./jsonld.js";
 
@@ -57,7 +57,7 @@ export async function fetchAts(type: AtsType, token: string, company: string): P
   }
   if (type === "smartrecruiters") {
     const out: RawJob[] = [];
-    for (let offset = 0; offset < 1000; offset += 100) {
+    for (let offset = 0; offset < config.maxJobsPerBoard; offset += 100) {
       const d = await getJson(url(type, token, offset));
       const items: any[] = d.content ?? [];
       for (const j of items) {
@@ -78,7 +78,7 @@ export async function fetchAts(type: AtsType, token: string, company: string): P
     const fill = (tpl: string, path = "") => tpl.replace("{host}", host).replace("{tenant}", tenant).replace("{site}", site).replace("{path}", path);
     const out: RawJob[] = [];
     let details = 0;
-    for (let offset = 0; offset < 1000; offset += 20) {
+    for (let offset = 0; offset < config.maxJobsPerBoard; offset += 20) {
       const d = await postJson(fill(config.atsUrls.workday), { appliedFacets: {}, limit: 20, offset, searchText: "" });
       const posts: any[] = d.jobPostings ?? [];
       for (const j of posts) {

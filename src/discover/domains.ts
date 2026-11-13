@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import * as cheerio from "cheerio";
 import { config } from "../config.js";
-import { addBoard, upsertCompany } from "../db.js";
+import { addBoard, upsertCompany } from "../registry.js";
 import { detectAts } from "../crawl/ats.js";
 import { getText } from "../crawl/http.js";
 import { parseJobPostings } from "../crawl/jsonld.js";
@@ -41,8 +41,8 @@ export async function importDomains(file: string, log?: (s: string) => void) {
       try {
         const r = await resolveCareers(domain);
         if (!r) { failed.push(domain); continue; }
-        if (r.ats) { addBoard(r.ats.type, r.ats.token); upsertCompany({ name: company, atsType: r.ats.type, atsToken: r.ats.token, careersUrl: r.careersUrl, locations }); }
-        else upsertCompany({ name: company, careersUrl: r.careersUrl, locations });
+        if (r.ats) { await addBoard(r.ats.type, r.ats.token); await upsertCompany({ name: company, atsType: r.ats.type, atsToken: r.ats.token, careersUrl: r.careersUrl, locations }); }
+        else await upsertCompany({ name: company, careersUrl: r.careersUrl, locations });
         resolved.push(`${company} (${r.ats ? r.ats.type : "careers page"})`);
       } catch { failed.push(domain); }
     }

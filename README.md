@@ -1,97 +1,116 @@
-# nvoid-jobs-api
+# nvoid-jobs-agent
 
-A small, stateless job-search API. **You send a job title and a city; it returns public jobs for that exact input**, each with a
-two-line summary and the link to the source. Nothing is stored: no database, no files, no sockets. Results are fetched live from public
-sources and kept in a short memory cache so repeat requests take milliseconds.
+Crawls public jobs from all over the internet into **Redis**, and serves them through **one API**.
 
 ```
-GET /v1/jobs?title=nodejs developer&country=IN&city=Noida&page=1&limit=20
+GET /agent/crawl                                           every job, newest first (paginated)
+GET /agent/crawl?jobtitle=java developer&location=noida    only matching jobs, read from Redis in milliseconds
 ```
 
-## Run
+The old version searched the internet *while the user waited* (a few seconds, then gave up), so results were thin. This version
+**collects first, searches later**: a background crawler keeps Redis full; the API only reads Redis.
+
+```
+ company job boards (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable, ...)   ┐
+ public feeds (Remotive, Remote OK, WWR, Himalayas, Jobicy, Arbeitnow, The Muse, ...)      ├─► worker ─► Redis ─► /agent/crawl
+ skill x place searches: 373 skills x country sources x popular cities                     │   (queue,      (indexes)   (your apps
+ optional: web search for public job pages                                                ┘    dedupe,                 send x-api-key)
+                                                                                                expiry)
+```
+
+## Run it
+
 ```bash
 npm install
-cp .env.example .env
-npm run build && npm start               # or: npm run dev
-npm run search -- "nodejs developer" IN Noida     # try it from the terminal
-npm test                                 # 60+ checks against a mock internet
+cp .env.example .env            # put your API_KEY in it
+docker run -d --name redis -p 6379:6379 redis:7-alpine redis-server --appendonly yes --maxmemory 1gb --maxmemory-policy noeviction
+npm run dev                     # API + crawler together
 ```
-Needs Node >= 22.13. No keys required.
+Or `docker compose up -d --build` (Redis + API + worker; put `API_KEY` and `ADMIN_API_KEY` in a `.env` next to it).
+Production: `npm run build`, then `npm start` (or run `start:api` and `start:worker` as two processes).
+Node >= 22.13, Redis >= 6.2.
 
-## Response
-```jsonc
-{
-  "query":  { "title": "Node.js Developer", "titleSlug": "nodejs-developer", "category": "Software Engineering",
-              "country": { "code": "IN", "name": "India" }, "city": { "name": "Noida", "slug": "noida" }, "remote": true, "sort": "relevance" },
-  "page": 1, "limit": 20, "total": 137, "totalPages": 7, "hasNext": true, "hasPrev": false,
-  "meta": {
-    "exactMatches": 42,
-    "fallback": null,                        // null | "nearby" | "country" | "remote" | "related_title"  (only when exact results are scarce)
-    "counts": { "exact": 42, "nearby": 18, "country": 30, "remote": 40, "relatedTitle": 7 },
-    "complete": true, "cached": false, "stale": false, "generatedAt": "...", "expiresAt": "...",
-    "sources": { "remotive": { "status": "ok", "count": 3, "ms": 240 }, "himalayas": { "status": "error", "count": 0, "ms": 90, "error": "500 himalayas.app" } },
-    "notes": []
-  },
-  "jobs": [{
-    "id": "f1a706611c80ba7d", "title": "Node.js Developer", "company": "Acme",
-    "location": { "raw": "Noida, Uttar Pradesh, India", "city": "Noida", "countryCode": "IN" },
-    "remote": false,
-    "match": { "title": "exact", "location": "exact" },       // title: exact | related    location: exact | nearby | country | remote | unknown
-    "score": 95.0,
-    "summary": "Build APIs with Node.js and Express. Great team.",   // at most two sentences; no full description
-    "postedAt": "2026-11-02T07:00:00.000Z", "employmentType": "full_time",
-    "salary": { "min": 250000, "max": 350000, "currency": "INR", "raw": null },
-    "source": { "id": "remotive", "name": "Remotive", "type": "feed" },
-    "url": "https://source-site/job/123"                 // the source link: details and applying happen there
-  }]
-}
+First data: `npm run crawl` (all company boards + feeds now) or `npm run crawl -- all` (also every skill x place task). Then `npm run stats`.
+The server crawls on its own schedule afterwards; you do not have to run anything by hand.
+
+## Connect your other project
+
+Base URL = where this runs (e.g. `https://jobs-api.nvoidai.com`), key = your `API_KEY`. Send it as a header. Call it from your server
+(Next.js route handler, Spring Boot, ...), not from the browser, so the key stays secret.
+
+```bash
+curl -H "x-api-key: YOUR_KEY" "https://jobs-api.nvoidai.com/agent/crawl?jobtitle=java%20developer&location=noida&page=1&limit=20"
 ```
-Parameters: `title` (required), `country` (code, name, slug or native name: `IN`, `india`, `Россия`), `city` (any alias: `Bangalore`, `Gurugram`, `Москва`, `Delhi NCR`),
-`page`, `limit` (max 50), `remote=false` (hide remote-only jobs), `sort=relevance|date`, `jsonld=true` (adds a schema.org `ItemList`).
-SEO-friendly path form: `/v1/jobs/india/noida/nodejs-developer` (`all` = no city). Titles accept slugs. Paging is consistent: pages come from one cached, ranked list.
+```ts
+// Next.js (server side)
+const r = await fetch(`${process.env.JOBS_API_URL}/agent/crawl?` + new URLSearchParams({ jobtitle, location, page: "1" }),
+  { headers: { "x-api-key": process.env.JOBS_API_KEY! }, next: { revalidate: 60 } });
+const { jobs, total, hasNext } = await r.json();
+```
+`Authorization: Bearer YOUR_KEY` also works. `/agent/crwal` is accepted as an alias.
 
-## "Never fails": how it behaves
-1. Every source runs in parallel with its own timeout. A slow or broken source is reported in `meta.sources` and never delays or breaks the answer. You get HTTP 200 with what is available, by `FAST_DEADLINE_MS`; slow sources finish in the background and complete the cache for the next request (`meta.complete`).
-2. Results are ranked: exact city, then nearby (Noida for Delhi), then the rest of the country, then open remote jobs. Jobs located in another country, or "Remote - Germany" for an Indian search, are never shown.
-3. If exact results are scarce (`MIN_RESULTS`), it also searches the related title (the category's core title, or the title's core word: "underwater welder" -> "welder"). Those jobs are labelled `match.title: "related"` and `meta.fallback: "related_title"`.
-4. If every source is down, the last good result is served (`meta.stale: true`, up to `STALE_MAX_HOURS`).
-5. Unknown country/city/title is accepted and noted, never rejected. The country is inferred from the city when possible.
-6. If the web really has nothing, you get an empty list with a note. The API never invents jobs.
+## `GET /agent/crawl`
 
-## Catalog (for your pages and sitemap)
-26 countries, 296 cities, 387 job titles in 18 categories. `npm run catalog` prints it.
-| Endpoint | Returns |
+| Param | Meaning |
 |---|---|
-| `GET /v1/catalog/countries` | countries with codes, slugs, currency |
-| `GET /v1/catalog/countries/IN/cities` | cities (with `popular` flag) |
-| `GET /v1/catalog/titles?category=&q=&page=&limit=` | titles with slugs |
-| `GET /v1/catalog/categories` | the 18 categories |
-| `GET /v1/catalog/combos?country=IN&page=&limit=` | every title x city for a country with a ready `path` for your pages |
-| `GET /sitemap-index.xml?base=https://nvoidai.com&countries=IN,AE` | sitemap index, one file per country |
-| `GET /sitemaps/IN-1.xml?base=https://nvoidai.com&template=/jobs/{country}/{city}/{title}` | sitemap: one `<url>` per title x city |
+| `jobtitle` (or `title`, `q`) | free text. `java developer`, `nodejs`, `accountant`. Synonyms work (engineer = developer). "java developer in noida" is split automatically |
+| `location` (or `city`) | any city, alias or area: `noida`, `Bangalore`, `Gurugram`, `Delhi NCR`, `Hinjewadi`. Exact city first, then nearby cities (Noida → Gurugram, Delhi) |
+| `country` | `IN`, `india`, `Deutschland`, `UAE` ... |
+| `skill` | one or more of the 373 skills: `skill=spring boot,postgresql` (all must match). List: `/agent/skills` |
+| `company`, `source` | filter by company name / source (`greenhouse`, `lever`, `remotive` ...) |
+| `remote` | with a location, remote jobs are hidden. `remote=include` adds them after local ones, `remote=only` shows only remote |
+| `posted` | only jobs from the last N days |
+| `page`, `limit` | `limit` default 20, max 100 |
 
-Sitemap files list the combinations (8,514 for India); fetch them at build time and serve them from your own domain.
-SEO notes: use `ItemList` markup (`jsonld=true`) on listing pages; `JobPosting` markup is only correct on a page where the job can be applied for. Avoid indexing pages with no results: skip a combination when `meta.counts.exact` is 0, or mark the page `noindex`.
+No parameters at all = everything, newest first.
+Each job: `id, title, company, location{raw,city,countryCode}, remote, skills[], summary (2 lines), postedAt, employmentType, salary, source, url, applyUrl, match{title,location}`.
+`meta.tiers` tells you how many were exact / nearby / remote; `meta.relaxed` is true when no job had every word of the title (then you get the specific words, labelled `related`).
+When a search finds nothing, an on-demand crawl for it is queued (`meta.crawlQueued`), so the next person gets results.
 
-## Sources (all keyless and public)
-| Where | Sources |
-|---|---|
-| Every country | Remotive, Remote OK, We Work Remotely, Working Nomads, Himalayas, Jobicy (remote/worldwide jobs) |
-| Germany | Bundesagentur für Arbeit (full German job market), Arbeitnow |
-| Singapore | MyCareersFuture (government portal) |
-| Russia, Kazakhstan, Ukraine | hh.ru API (city + whole country, Russian title variants), DOU.ua feed for Ukraine |
-| US, UK, Canada | The Muse |
-| India, Gulf, Pakistan, Australia and the rest | free web search for public job pages on company job boards (Greenhouse, Lever, Ashby, Workable and others), read through their structured data |
-| Optional | company boards kept in RAM (below) |
+Other endpoints: `/agent/jobs/:id`, `/agent/stats` (jobs by source and country, progress to `TARGET_JOBS`, Redis memory), `/agent/skills`, `/agent/locations?country=IN`,
+`/agent/crawl/status` (queue, last runs), `POST /agent/crawl/run {"kinds":["board","feed","skill","discover"]}` (admin key only), `/health` (open, no data),
+plus the older `/v1/jobs`, `/v1/catalog/*` and sitemap endpoints for your SEO pages.
 
-## No storage
-Nothing is written to disk. Results live in a memory cache (`CACHE_TTL_MINUTES`, bounded by `CACHE_MAX_ENTRIES`) and are lost on restart.
-Optional coverage booster: `npm run boards:build` discovers thousands of company job boards (Common Crawl, web search, company websites; see `seeds/`)
-and saves **a list of companies** to `data/boards.json` (no jobs). At start the server loads those companies' jobs into **RAM only** and refreshes them hourly,
-so searches can include them instantly. Skip this and the API still works from the live sources.
+## For your AI agent (RAG): `/agent/match`
+
+Your agent should not make jobs up: it should retrieve real ones, then answer from them. `POST /agent/match` is that retrieval step. Send a career profile, get the best-fitting jobs
+with a score, why each fits, and a text block you can paste straight into the LLM prompt:
+
+```bash
+curl -X POST https://jobs-api.nvoidai.com/agent/match -H "x-api-key: YOUR_KEY" -H "content-type: application/json" \
+  -d '{"text":"Backend developer, 5 years Java, Spring Boot, PostgreSQL, AWS. Based in Noida.","limit":10,"context":true}'
+```
+Fields: `text` (resume/profile; skills, job titles and the city are found in it), `skills[]`, `titles[]`, `location`, `country`, `remote`, `limit` (max 50), `context` (true = also return the prompt-ready block).
+Each job comes back with `score` (0-100), `matchedSkills`, `missingSkills` (what the job asks that the profile lacks) and `why`. `GET /agent/match?skills=flutter,dart&location=pune` works too.
+Scoring: 45% skill overlap, 25% title fit, 20% location (exact > nearby > remote), 10% freshness.
+
+I did not add vector/embedding search: it needs an embedding model plus Redis Stack, and for jobs (keyword-heavy text with a fixed skill vocabulary) the skill and title indexes
+give the same answers faster and predictably. If you later want "find jobs similar to this paragraph" matching, that is the point to add embeddings.
+
+## How it reaches 100,000+ jobs
+
+Volume comes from **company job boards**: one request to a Greenhouse/Lever/Ashby/Workday board returns all of that company's jobs (Workday sites hold thousands).
+So the crawler (1) reads `seeds/companies.txt` and `seeds/domains.txt`, (2) **discovers more boards** from Common Crawl every week, (3) fetches every board
+every 12 h, (4) adds the open public feeds, and (5) runs 373 skills x country sources x popular cities. `/agent/stats` shows where you are.
+Add employers to `seeds/companies.txt` (`Name` or `Name | https://careers-url`): each one adds its jobs.
+
+Index hygiene is automatic: a job that disappears from its board is removed at once; anything no crawl has seen for 14 days is swept; the same job on two sources is stored once.
+
+**Measured here (real Redis 7, synthetic data):** 120,000 jobs ingest at ~3,000 jobs/s and use ~340 MB; queries take 0.3 to 15 ms (e.g. "developer in Delhi NCR" over 7,900 matches = 15 ms).
+Plan Redis memory at about 3 KB per job (1 GB = ~300k jobs).
 
 ## Honest limits
-- The dominant job portals in India, the Gulf, Pakistan and Australia (Naukri, LinkedIn, Indeed, Bayt, Rozee, Seek...) require login and block automated access, and their terms forbid scraping, so they are not sources. For those countries results come from remote feeds, web search of company job boards, and the optional company-board list. Expect fewer exact local matches there than in Germany, Singapore or Russia, where a national or open API exists. `meta.counts` and `match` show exactly what you got.
-- All sources were tested against mock responses shaped like the real ones, not the live sites. If a site changed its format, that source shows `error` in `meta.sources` and the rest keep working.
-- "Complete" means complete for what these public sources expose, not every job on the internet.
-- A city can appear under a different spelling in a source; `src/catalog/countries.ts` is where to add aliases and cities, `src/catalog/titles.ts` for titles.
+
+- **I could not reach the real job sites from my sandbox**, so every crawler is tested against a mock internet plus real Redis (`npm test`, three suites), using each service's documented response shape, and not against the live sites.
+  If a site changed its format, that source shows an error in `/agent/crawl/status` and the others keep going. Run `npm run crawl` on your server first and read the output.
+- Whether you reach 100k depends on how many boards discovery finds on your server. Check `/agent/stats` after the first day; if it is low, add more employers to the seed files.
+- Naukri, LinkedIn, Indeed, Apna, Bayt, Rozee and similar sites are **not crawled**: they require login, block bots and forbid scraping in their terms. (Your old `seeds/sites.txt` pointed at Naukri/Indeed; it is not used and was removed.)
+- For India, UAE, Saudi, Pakistan and Australia there is no open national job API, so those jobs come from company boards (many Indian employers use Workday/Greenhouse/Lever) and remote feeds.
+  Germany, Singapore, Russia, Ukraine and Kazakhstan also get national sources.
+- Remotive asks API users to fetch at most a few times a day; it is crawled every 12 h.
+- Rotate the API key that was in the `.env` of the zip you shared with me. It is no longer used here.
+
+## Files
+`src/search.ts` query engine · `src/store.ts` Redis writes and cleanup · `src/indexing.ts` normalising and index keys · `src/worker/` queue, tasks, workers ·
+`src/sources/` feeds and search sources · `src/crawl/` ATS clients and career-page reader · `src/catalog/` 373 skills, 387 titles, 26 countries ·
+`test/e2e.test.ts` end-to-end test · `scripts/bench.ts` load test (`npm run bench -- 120000`).

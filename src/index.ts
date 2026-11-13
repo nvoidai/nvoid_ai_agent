@@ -1,16 +1,24 @@
 import { createApp } from "./app.js";
-import { config } from "./config.js";
-import { crawlDue } from "./crawl/crawler.js";
-import { listCompanies, poolSize } from "./db.js";
-import { loadRegistry } from "./registry.js";
+import { assertConfig, config } from "./config.js";
+import { redis } from "./redis.js";
+import { startWorker } from "./worker/worker.js";
 
-createApp().listen(config.port, () => console.log(`nvoid-jobs-api on :${config.port}  (stateless: results are fetched live and cached in memory only)`));
+assertConfig();
+const wantApi = config.role !== "worker", wantWorker = config.role !== "api";
+let server: ReturnType<ReturnType<typeof createApp>["listen"]> | undefined;
+let worker: ReturnType<typeof startWorker> | undefined;
 
-// Optional: if data/boards.json exists, keep those company boards in RAM so searches can include them instantly.
-const n = loadRegistry();
-if (n > 0) {
-  console.log(`company boards: ${n} listed, loading their jobs into memory in the background`);
-  const refresh = async () => { try { const r = await crawlDue(); console.log(`boards refreshed: ${r.length} crawled, ${poolSize()} jobs in memory (${listCompanies().length} companies)`); } catch (e) { console.error("board refresh failed", e); } };
-  setTimeout(refresh, 1000);
-  setInterval(refresh, config.boardsRefreshMinutes * 60_000);
+if (wantApi) server = createApp().listen(config.port, config.host, () => console.log(`nvoid-jobs-agent API on :${config.port}  (role=${config.role}, ${config.apiKeys.length} api key(s))`));
+if (wantWorker) worker = startWorker();
+
+let closing = false;
+async function shutdown(sig: string) {
+  if (closing) return; closing = true;
+  console.log(`${sig}: shutting down`);
+  server?.close();
+  await worker?.stop();
+  await redis.quit().catch(() => {});
+  process.exit(0);
 }
+process.on("SIGINT", () => shutdown("SIGINT")); process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("unhandledRejection", (e) => console.error("unhandled:", e));

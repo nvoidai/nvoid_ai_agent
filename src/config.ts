@@ -1,51 +1,60 @@
-try { process.loadEnvFile(".env"); } catch { /* no .env file */ }
+try { process.loadEnvFile(".env"); } catch { /* no .env file: real environment variables are used */ }
 const e = process.env;
 const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
+const list = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+const bool = (v: string | undefined, d: boolean) => (v === undefined || v === "" ? d : !/^(false|0|no|off)$/i.test(v));
 
 export const config = {
-  port: num(e.PORT, 3000),
-  apiKey: e.API_KEY ?? "",                         // empty = open (development). Set it in production.
+  env: e.NODE_ENV ?? "development",
+  role: (e.ROLE ?? "all") as "api" | "worker" | "all",
+  port: num(e.PORT, 3100),
+  host: e.HOST ?? "0.0.0.0",
+  // ---- security: send the key as  x-api-key: <key>  or  Authorization: Bearer <key>
+  apiKeys: list(e.API_KEYS ?? e.API_KEY),            // read access (your apps)
+  adminKeys: list(e.ADMIN_API_KEYS ?? e.ADMIN_API_KEY), // may trigger crawls (POST /agent/crawl/run)
+  allowQueryKey: bool(e.ALLOW_QUERY_KEY, false),     // ?key=... leaks into logs; keep off
   corsOrigin: e.CORS_ORIGIN ?? "",
+  trustProxy: e.TRUST_PROXY ?? "",
+  ratePerMinute: num(e.RATE_PER_MINUTE, 600),
   publicBaseUrl: e.PUBLIC_BASE_URL ?? "https://nvoidai.com",
   seoPathTemplate: e.SEO_PATH_TEMPLATE ?? "/jobs/{country}/{city}/{title}",
-  ratePerMinute: num(e.RATE_PER_MINUTE, 120),
-
-  // ---- the answer: fast, partial-friendly, never an error because one source is down
-  fastDeadlineMs: num(e.FAST_DEADLINE_MS, 4500),   // respond with what we have by then; slow sources keep going and warm the cache
-  sourceTimeoutMs: num(e.SOURCE_TIMEOUT_MS, 9000),
-  relatedDeadlineMs: num(e.RELATED_DEADLINE_MS, 3500),
-  minResults: num(e.MIN_RESULTS, 12),              // fewer than this -> widen the search (related titles)
-  maxResults: num(e.MAX_RESULTS_PER_QUERY, 300),
-  cacheTtlMs: num(e.CACHE_TTL_MINUTES, 30) * 60_000,
-  staleMaxMs: num(e.STALE_MAX_HOURS, 24) * 3_600_000,
-  cacheMaxEntries: num(e.CACHE_MAX_ENTRIES, 500),  // memory only: nothing is written to disk
-  sources: (e.SOURCES ?? "all").split(",").map((s) => s.trim()),
-  feedCacheMs: num(e.FEED_CACHE_MINUTES, 15) * 60_000,
-  webGapMs: num(e.WEB_GAP_MS, 800),
-  hhUserAgent: e.HH_USER_AGENT ?? "NvoidJobsAPI/1.0 (jobs@nvoidai.com)",
-  userAgent: e.USER_AGENT ?? "Mozilla/5.0 (compatible; NvoidBot/1.0; +https://nvoidai.com/bot)",
-
-  // ---- optional company-board index, kept in RAM only (rebuilt from data/boards.json, a list of companies, not jobs)
-  boardsFile: e.BOARDS_FILE ?? "data/boards.json",
-  boardsRefreshMinutes: num(e.BOARDS_REFRESH_MINUTES, 60),
-  maxDescriptionChars: num(e.MAX_DESCRIPTION_CHARS, 1200),
-  dbPath: ":memory:",
-  dataDir: e.DATA_DIR ?? "data",
-
-  // ---- crawler/discovery (used only to build the company list and fill the RAM index)
-  crawlConcurrency: num(e.CRAWL_CONCURRENCY, 8),
+  // ---- redis
+  redisUrl: e.REDIS_URL ?? "redis://127.0.0.1:6379",
+  prefix: e.REDIS_PREFIX ?? "nvoid",
+  targetJobs: num(e.TARGET_JOBS, 100_000),
+  queryCacheSeconds: num(e.QUERY_CACHE_SECONDS, 45),
+  maxLimit: num(e.MAX_LIMIT, 100),
+  // ---- index hygiene
+  expireAfterDays: num(e.EXPIRE_AFTER_DAYS, 14),   // not seen by any crawl for this long = removed
+  maxSummaryChars: 240,
+  // ---- crawler
+  workerConcurrency: num(e.WORKER_CONCURRENCY, 6),
   hostDelayMs: num(e.HOST_DELAY_MS, 1000),
   apiDelayMs: num(e.API_DELAY_MS, 250),
-  respectRobots: e.RESPECT_ROBOTS !== "false",
-  closeAfterDays: 7, coldCrawlDays: 7, crawlIntervalHours: 12, maxPagesPerCompany: 150,
-  indexIndiaOnly: false,
+  respectRobots: bool(e.RESPECT_ROBOTS, true),
+  userAgent: e.USER_AGENT ?? "Mozilla/5.0 (compatible; NvoidBot/2.0; +https://nvoidai.com/bot)",
+  hhUserAgent: e.HH_USER_AGENT ?? "NvoidJobsAPI/2.0 (jobs@nvoidai.com)",
+  requestTimeoutMs: num(e.REQUEST_TIMEOUT_MS, 20_000),
+  hotBoardHours: num(e.BOARD_REFRESH_HOURS, 12),
+  coldBoardDays: num(e.COLD_BOARD_DAYS, 7),
+  feedRefreshHours: num(e.FEED_REFRESH_HOURS, 6),
+  matrixRefreshDays: num(e.MATRIX_REFRESH_DAYS, 3),
+  discoverEveryDays: num(e.DISCOVER_EVERY_DAYS, 7),
+  maxJobsPerBoard: num(e.MAX_JOBS_PER_BOARD, 5000),
+  maxPagesPerCompany: num(e.MAX_PAGES_PER_COMPANY, 150),
+  maxPagesPerQuery: num(e.MAX_PAGES_PER_QUERY, 10),
+  matrixEnabled: bool(e.MATRIX_ENABLED, true),
+  matrixCitySkills: num(e.MATRIX_CITY_SKILLS, 60),   // top-N skills also crawled per popular city
+  webSearch: bool(e.WEB_SEARCH, false),              // optional: dork public ATS pages by skill x city (fragile, rate-limited)
+  webGapMs: num(e.WEB_GAP_MS, 1500),
+  onDemandPerHour: num(e.ON_DEMAND_PER_HOUR, 60),
   companiesFile: e.COMPANIES_FILE ?? "seeds/companies.txt",
   domainsFile: e.DOMAINS_FILE ?? "seeds/domains.txt",
   domainScheme: e.DOMAIN_SCHEME ?? "https",
   ccBase: e.CC_BASE ?? "https://index.commoncrawl.org",
   ccMaxPages: num(e.CC_MAX_PAGES, 30),
-  discoverCities: (e.DISCOVER_CITIES ?? "noida,delhi,gurgaon,dubai,riyadh,karachi,singapore,berlin,sydney,london").split(",").map((s) => s.trim()).filter(Boolean),
-  discoverTitles: ["developer", "engineer"], discoverWebPages: 2, discoverEveryDays: 0, liveWebGapMs: num(e.WEB_GAP_MS, 800),
+  discoverCities: list(e.DISCOVER_CITIES ?? "noida,delhi,gurgaon,bengaluru,pune,hyderabad,mumbai,dubai,riyadh,karachi,singapore,berlin,sydney,london"),
+  discoverTitles: ["developer", "engineer"], discoverWebPages: 2,
 
   atsUrls: {
     greenhouse: "https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true",
@@ -60,21 +69,28 @@ export const config = {
     workdayDetail: "https://{host}/wday/cxs/{tenant}/{site}{path}",
   } as Record<string, string>,
 
-  // ---- public sources (all keyless). {q} {page} {area} {wo} are filled per request. Mutable so tests can point them at mocks.
+  // public keyless sources. {q} {page} {offset} {area} {wo} filled per request. Mutable so tests can point them at a mock.
   urls: {
-    remotive: "https://remotive.com/api/remote-jobs?search={q}&limit=100",
+    remotive: "https://remotive.com/api/remote-jobs",
     remoteok: "https://remoteok.com/api",
     wwr: "https://weworkremotely.com/remote-jobs.rss",
     workingnomads: "https://www.workingnomads.com/api/exposed_jobs/",
-    himalayas: "https://himalayas.app/jobs/api/search?q={q}&page=1",
-    jobicy: "https://jobicy.com/api/v2/remote-jobs?count=50&tag={q}",
+    himalayasBulk: "https://himalayas.app/jobs/api?limit=20&offset={offset}",
+    himalayas: "https://himalayas.app/jobs/api/search?q={q}&page={page}",
+    jobicy: "https://jobicy.com/api/v2/remote-jobs?count=100&tag={q}",
     themuse: "https://www.themuse.com/api/public/jobs?page={page}",
     arbeitnow: "https://www.arbeitnow.com/api/job-board-api?page={page}",
-    arbeitsagentur: "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs?was={q}&page=1&size=50",
-    mycareersfuture: "https://api.mycareersfuture.gov.sg/v2/jobs?search={q}&limit=50&page=0",
-    hh: "https://api.hh.ru/vacancies?text={q}&area={area}&per_page=50&page=0",
+    arbeitsagentur: "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs?was={q}&wo={wo}&page={page}&size=100",
+    mycareersfuture: "https://api.mycareersfuture.gov.sg/v2/jobs?search={q}&limit=100&page={page0}",
+    hh: "https://api.hh.ru/vacancies?text={q}&area={area}&per_page=100&page={page0}",
     dou: "https://jobs.dou.ua/vacancies/feeds/?search={q}",
     ddg: "https://html.duckduckgo.com/html/",
   } as Record<string, string>,
 };
 export type AtsType = "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "recruitee" | "workable" | "bamboohr" | "breezy" | "workday";
+
+/** Fail closed: a production server without an API key would hand out all your data. */
+export function assertConfig() {
+  if (config.role !== "worker" && config.env === "production" && !config.apiKeys.length)
+    throw new Error("API_KEY (or API_KEYS) must be set when NODE_ENV=production");
+}

@@ -1,5 +1,5 @@
 import * as cheerio from "cheerio";
-import type { RawJob } from "../db.js";
+import type { RawJob } from "../types.js";
 
 export function stripHtml(html: string): string {
   return cheerio.load(`<div>${html}</div>`).text().replace(/\s+/g, " ").trim();

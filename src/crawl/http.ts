@@ -12,11 +12,12 @@ async function throttle(host: string, delayMs = config.hostDelayMs) {
   if (at > now) await sleep(at - now);
 }
 
-async function rawGet(url: string, accept = "text/html,application/json,*/*"): Promise<Response> {
+async function rawGet(url: string, accept = "text/html,application/json,*/*", extra: Record<string, string> = {}): Promise<Response> {
   let err: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const res = await fetch(url, { headers: { "user-agent": config.userAgent, accept }, redirect: "follow", signal: AbortSignal.timeout(20_000) });
+      const res = await fetch(url, { headers: { "user-agent": config.userAgent, accept, ...extra }, redirect: "follow", signal: AbortSignal.timeout(config.requestTimeoutMs) });
+      if (res.status === 429) { const wait = Math.min(30, Number(res.headers.get("retry-after")) || 5); if (attempt === 0) { await sleep(wait * 1000); continue; } }
       if (res.status >= 500 && attempt === 0) { await sleep(800); continue; }
       return res;
     } catch (e) { err = e; await sleep(800); }
@@ -58,20 +59,20 @@ export async function allowedByRobots(url: string): Promise<boolean> {
 }
 
 /** Fetch a page. Pages obey robots.txt; public JSON APIs are fetched with robots:false. */
-export async function getText(url: string, opts: { robots?: boolean; delayMs?: number } = {}): Promise<string> {
+export async function getText(url: string, opts: { robots?: boolean; delayMs?: number; headers?: Record<string, string> } = {}): Promise<string> {
   const robotsOn = opts.robots ?? true;
   if (robotsOn && !(await allowedByRobots(url))) throw new Error(`blocked by robots.txt: ${url}`);
   await throttle(new URL(url).host, opts.delayMs ?? (robotsOn ? config.hostDelayMs : config.apiDelayMs));
-  const res = await rawGet(url);
-  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  const res = await rawGet(url, undefined, opts.headers);
+  if (!res.ok) throw new Error(`${res.status} ${new URL(url).host}`);
   return res.text();
 }
 export async function postJson<T = any>(url: string, body: unknown): Promise<T> {
   await throttle(new URL(url).host, config.apiDelayMs);
-  const res = await fetch(url, { method: "POST", headers: { "user-agent": config.userAgent, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`${res.status} ${url}`);
+  const res = await fetch(url, { method: "POST", headers: { "user-agent": config.userAgent, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(config.requestTimeoutMs) });
+  if (!res.ok) throw new Error(`${res.status} ${new URL(url).host}`);
   return (await res.json()) as T;
 }
-export async function getJson<T = any>(url: string): Promise<T> {
-  return JSON.parse(await getText(url, { robots: false })) as T;
+export async function getJson<T = any>(url: string, headers?: Record<string, string>): Promise<T> {
+  return JSON.parse(await getText(url, { robots: false, headers })) as T;
 }

@@ -1,5 +1,5 @@
 import { config } from "../config.js";
-import { addBoard, db } from "../db.js";
+import { addBoard } from "../registry.js";
 import { detectAts } from "../crawl/ats.js";
 import { getJson, getText } from "../crawl/http.js";
 
@@ -26,20 +26,17 @@ export async function mineCommonCrawl(opts: { maxPages?: number; log?: (s: strin
       let found = 0;
       for (let p = 0; p < pages; p++) {
         const body = await getText(`${q}&fl=url&filter=status:200&collapse=urlkey&page=${p}`, { robots: false, delayMs: 1500 });
-        db().exec("BEGIN");
         for (const line of body.split("\n")) {
           if (!line.trim()) continue;
           scanned++;
           let url = "";
           try { url = JSON.parse(line).url; } catch { continue; }
           const ats = url ? detectAts(url) : undefined;
-          if (ats && addBoard(ats.type, ats.token)) { added++; found++; }
+          if (ats && (await addBoard(ats.type, ats.token))) { added++; found++; }
         }
-        db().exec("COMMIT");
       }
       log(`  ${pattern}: ${pages} page(s), +${found} new boards`);
     } catch (e) {
-      try { db().exec("ROLLBACK"); } catch { /* no open transaction */ }
       log(`  ${pattern}: skipped (${(e as Error).message.slice(0, 80)})`);
     }
   }

@@ -1,32 +1,33 @@
 {
-  "name": "nvoid-jobs-api",
-  "version": "1.0.0",
+  "name": "nvoid-jobs-agent",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22.13"
-  },
+  "description": "Crawls public jobs worldwide into Redis and serves them through one API: /agent/crawl",
+  "engines": { "node": ">=22.13" },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "ROLE=all tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "start:api": "ROLE=api node dist/index.js",
+    "start:worker": "ROLE=worker node dist/index.js",
     "typecheck": "tsc --noEmit",
+    "crawl": "tsx src/cli.ts crawl",
+    "discover": "tsx src/cli.ts discover",
+    "stats": "tsx src/cli.ts stats",
     "search": "tsx src/cli.ts search",
-    "catalog": "tsx src/cli.ts catalog",
-    "boards:build": "tsx src/cli.ts boards-build",
-    "boards:check": "tsx src/cli.ts boards-check",
-    "test": "tsx test/api.test.ts"
+    "test": "tsx test/e2e.test.ts && tsx test/sources.test.ts && tsx test/match.test.ts",
+    "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {
     "cheerio": "^1.0.0",
-    "express": "^4.21.0"
+    "express": "^4.21.0",
+    "ioredis": "^5.4.1"
   },
   "devDependencies": {
     "@types/express": "^4.17.25",
     "@types/node": "^22.20.5",
-    "@types/nodemailer": "^6.4.16",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
-  },
-  "description": "Stateless job search API: title + city -> public jobs with 2-line summary and source link"
+  }
 }
