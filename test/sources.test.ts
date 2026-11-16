@@ -84,6 +84,14 @@ await one("generic career page (JSON-LD JobPosting) is read", (r) => delta.added
 const g = await crawlCompany(await upsertCompany({ name: "Gamma Labs" }));
 const gc = await getCompany("greenhouse:gamma");
 check("name-only company: its job board is found by probing, then crawled", g.added === 1 && !!gc, JSON.stringify(g));
+check("  ...the old name-only record is removed (never probed again) and the board has its own queue task", !(await getCompany("name:gamma-labs")) && (await redis.zscore(SCHED(), "board|greenhouse:gamma")) !== null && (await redis.zscore(SCHED(), "board|name:gamma-labs")) === null, JSON.stringify(g));
+const none = await crawlCompany(await upsertCompany({ name: "Nobody Labs" }));
+check("company with no public board: reported as 'no job board' (retried monthly, not an error)", none.status === "no job board", none.status);
+const nb = await runTask("board|name:nobody-labs");
+check("  ...and scheduled ~30 days out", nb.status === "no job board" && nb.nextMs > 25 * 86400000, JSON.stringify(nb));
+await redis.zadd(SCHED(), 1, "skill|hh|java|cc:RU", 1, "board|greenhouse:gamma");
+const claimed = await redis.claimDue(SCHED(), Date.now(), Date.now() + 60000, 10, "board|");
+check("worker can be limited to some kinds of tasks (no skill tasks claimed)", claimed.length >= 1 && claimed.every((x) => x.startsWith("board|")), JSON.stringify(claimed));
 
 // ------------------------------------------------------------- feeds and search sources
 const tasks: [string, number][] = [["feed|remoteok", 1], ["feed|weworkremotely", 1], ["feed|workingnomads", 1], ["feed|himalayas", 2], ["feed|jobicy", 1], ["feed|themuse", 3], ["feed|arbeitnow", 2], ["feed|mycareersfuture", 1], ["skill|arbeitsagentur|java|DE:munich", 1], ["skill|hh|java|cc:RU", 1], ["skill|hh|java|RU:moscow", 0], ["skill|dou|java|cc:UA", 1], ["skill|mycareersfuture|java|cc:SG", 0]];

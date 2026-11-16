@@ -12,7 +12,7 @@ export async function recordRun(task: string, startedAt: number, o: { found: num
 }
 
 /** Pull due tasks from the Redis queue and run them, `workerConcurrency` at a time. Several workers can share one queue. */
-export function startWorker(log: (s: string) => void = console.log) {
+export function startWorker(log: (s: string) => void = console.log, opts: { kinds?: string[] } = {}) {
   let stopping = false, inflight = 0;
   const done = new Set<Promise<void>>();
   const loop = (async () => {
@@ -21,7 +21,7 @@ export function startWorker(log: (s: string) => void = console.log) {
     while (!stopping) {
       const free = config.workerConcurrency - inflight;
       let ids: string[] = [];
-      if (free > 0) { try { const now = Date.now(); ids = await redis.claimDue(SCHED(), now, now + LEASE_MS, free); } catch (e) { log("worker: redis error " + (e as Error).message); } }
+      if (free > 0) { try { const now = Date.now(); ids = await redis.claimDue(SCHED(), now, now + LEASE_MS, free, (opts.kinds ?? []).join(",")); } catch (e) { log("worker: redis error " + (e as Error).message); } }
       if (!ids.length) { await sleep(2000); continue; }
       for (const id of ids) {
         inflight++;
@@ -29,7 +29,7 @@ export function startWorker(log: (s: string) => void = console.log) {
           const t0 = Date.now();
           try {
             const o = await runTask(id);
-            if (id.startsWith("ondemand|")) await redis.zrem(SCHED(), id); else await redis.zadd(SCHED(), Date.now() + o.nextMs, id);
+            if (id.startsWith("ondemand|") || o.drop) await redis.zrem(SCHED(), id); else await redis.zadd(SCHED(), Date.now() + o.nextMs, id);
             await recordRun(id, t0, o);
             if (!id.startsWith("skill|") || o.added) log(`task ${id.slice(0, 70)}: ${o.status.slice(0, 80)} (${o.found} seen, ${o.added} new, ${Date.now() - t0}ms)`);
           } catch (e) {

@@ -1,9 +1,17 @@
 import { createApp } from "./app.js";
 import { assertConfig, config } from "./config.js";
-import { redis } from "./redis.js";
+import { lastError, redis } from "./redis.js";
 import { startWorker } from "./worker/worker.js";
 
 assertConfig();
+// fail fast with a readable reason instead of retrying silently forever
+try { await redis.ping(); } catch (e) {
+  const reason = lastError || (e as Error).message, where = config.redisUrl.replace(/\/\/[^@/]*@/, "//***@");
+  const hint = /NOAUTH|WRONGPASS/.test(reason) ? "Redis needs a password: set REDIS_URL=redis://:PASSWORD@127.0.0.1:6379 in .env (URL-encode special characters such as @ # /), and make sure the process runs from this folder so it finds .env"
+    : /ECONNREFUSED/.test(reason) ? "nothing is listening there: is Redis running?" : "check REDIS_URL";
+  console.error(`Cannot use Redis at ${where}: ${reason}\n=> ${hint}`);
+  process.exit(1);
+}
 const wantApi = config.role !== "worker", wantWorker = config.role !== "api";
 let server: ReturnType<ReturnType<typeof createApp>["listen"]> | undefined;
 let worker: ReturnType<typeof startWorker> | undefined;

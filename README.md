@@ -30,7 +30,7 @@ Or `docker compose up -d --build` (Redis + API + worker; put `API_KEY` and `ADMI
 Production: `npm run build`, then `npm start` (or run `start:api` and `start:worker` as two processes).
 Node >= 22.13, Redis >= 6.2.
 
-First data: `npm run crawl` (all company boards + feeds now) or `npm run crawl -- all` (also every skill x place task). Then `npm run stats`.
+First data: `npm run crawl` (all company boards + feeds now; it stops by itself) or `npm run crawl -- all` (also every skill x place task and board discovery, long). Then `npm run status` (which sources work or fail) and `npm run unresolved` (jobs whose country was not recognised).
 The server crawls on its own schedule afterwards; you do not have to run anything by hand.
 
 ## Connect your other project
@@ -60,7 +60,7 @@ const { jobs, total, hasNext } = await r.json();
 | `company`, `source` | filter by company name / source (`greenhouse`, `lever`, `remotive` ...) |
 | `remote` | with a location, remote jobs are hidden. `remote=include` adds them after local ones, `remote=only` shows only remote |
 | `posted` | only jobs from the last N days |
-| `page`, `limit` | `limit` default 20, max 100 |
+| `page`, `limit` (or `size`) | `limit` default 20, max 100; `size` is an alias |
 
 No parameters at all = everything, newest first.
 Each job: `id, title, company, location{raw,city,countryCode}, remote, skills[], summary (2 lines), postedAt, employmentType, salary, source, url, applyUrl, match{title,location}`.

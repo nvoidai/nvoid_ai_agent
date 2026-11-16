@@ -19,6 +19,9 @@ export interface SearchResult {
   jobs: PublicJob[];
 }
 
+const ANYWHERE = /^(worldwide|world wide|anywhere|global|globally|everywhere|world|any|all)$/i;
+const REMOTE_PREFIX = /^(?:fully\s+)?remote(?:\s+only)?\b[\s,\-–—/|]*(.*)$/i;
+
 /** "java developer in noida" typed into the title box -> title + location, when the tail is a place we know. */
 export function splitTitleLocation(title: string, location?: string): { title: string; location?: string } {
   if (location?.trim()) return { title, location };
@@ -51,12 +54,19 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const ttl = config.queryCacheSeconds;
 
   const split = splitTitleLocation((p.title ?? "").trim().slice(0, 120), p.location?.trim().slice(0, 100));
+  let locText = split.location?.trim() || null;
+  let remoteParam = p.remote;
+  const remotePrefix = locText ? REMOTE_PREFIX.exec(locText) : null;
+  if (remotePrefix) { remoteParam ??= "only"; locText = remotePrefix[1].trim() || null; }
+  if (locText && ANYWHERE.test(locText)) locText = null;
   const heads = titleHeads(split.title);
-  const country = resolveCountry(p.country);
+  let country = resolveCountry(p.country);
+  const locAsCountry = !country && locText ? resolveCountry(locText) : undefined;
+  if (locAsCountry) { country = locAsCountry; locText = null; }
   if (p.country?.trim() && !country) notes.push(`country "${p.country.slice(0, 40)}" is not in the catalog and was ignored`);
-  let want: WantedPlace = split.location ? resolveCity(split.location, country?.code) : { cc: country?.code };
-  const locText = split.location ?? null;
-  const remoteMode = p.remote ?? (locText || country ? "exclude" : "include");
+  const want: WantedPlace = locText ? resolveCity(locText, country?.code) : { cc: country?.code };
+  const locWords = want.cityText ? [...new Set(foldText(want.cityText).split(" ").filter((t) => t.length >= 3))] : [];
+  const remoteMode = remoteParam ?? (locText || country ? "exclude" : "include");
   const unresolvedSkills: string[] = [];
   const skillSlugs = (p.skills ?? []).map((s) => { const r = resolveSkill(s); if (!r) unresolvedSkills.push(s); return r; }).filter((s): s is string => !!s);
   if (unresolvedSkills.length) notes.push(`unknown skill(s) ignored: ${unresolvedSkills.join(", ")}`);
@@ -77,7 +87,7 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
       if (p.source) common.push(k("z", "src", p.source.toLowerCase()));
       const withBase = async (loc: string[], name: string) => inter(tmp(qh, tag, name), [...common, ...loc], ttl + 20);
       const out: { name: Tier["name"]; key: string }[] = [];
-      const hasLoc = !!(want.city || want.cityText || cc);
+      const hasLoc = !!(want.city || locWords.length || cc);
       if (!hasLoc) {
         if (remoteMode === "only") out.push({ name: "remote", key: await withBase([k("z", "remote")], "remote") });
         else out.push({ name: "all", key: common.length ? await withBase([], "all") : ZALL() });
@@ -85,10 +95,8 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
         let exactLoc: string, nearbyLoc: string | undefined;
         if (want.city && want.regionWide) exactLoc = k("z", "region", want.regionWide);
         else if (want.city) { exactLoc = k("z", "city", want.city.id); nearbyLoc = k("z", "region", want.city.region); }
-        else if (want.cityText) {
-          const lt = [...new Set(foldText(want.cityText).split(" ").filter((t) => t.length >= 3))];
-          exactLoc = lt.length ? await inter(tmp(qh, tag, "locq"), [...lt.map((t) => k("z", "loc", t)), ...(cc ? [k("z", "cc", cc)] : [])], ttl + 20) : k("z", "cc", cc!);
-        } else exactLoc = k("z", "cc", cc!);
+        else if (locWords.length) exactLoc = await inter(tmp(qh, tag, "locq"), [...locWords.map((t) => k("z", "loc", t)), ...(cc ? [k("z", "cc", cc)] : [])], ttl + 20);
+        else exactLoc = k("z", "cc", cc!);
         if (remoteMode !== "only") {
           out.push({ name: "exact", key: await withBase([exactLoc], "exact") });
           if (nearbyLoc) out.push({ name: "nearby", key: await withBase([await diff(tmp(qh, tag, "nearloc"), nearbyLoc, [exactLoc], ttl + 20)], "nearby") });

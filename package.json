@@ -15,6 +15,8 @@
     "crawl": "tsx src/cli.ts crawl",
     "discover": "tsx src/cli.ts discover",
     "stats": "tsx src/cli.ts stats",
+    "status": "tsx src/cli.ts status",
+    "unresolved": "tsx src/cli.ts unresolved",
     "search": "tsx src/cli.ts search",
     "test": "tsx test/e2e.test.ts && tsx test/sources.test.ts && tsx test/match.test.ts",
     "bench": "tsx scripts/bench.ts"

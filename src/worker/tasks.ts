@@ -12,7 +12,7 @@ import type { Emit } from "../types.js";
 
 export const SCHED = () => k("sched");
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-export interface Outcome { found: number; added: number; status: string; nextMs: number }
+export interface Outcome { found: number; added: number; status: string; nextMs: number; drop?: boolean }
 const jitter = (ms: number) => Math.round(ms * (0.9 + Math.random() * 0.2));
 
 // ---------- task ids:  board|<company key>  feed|<source>  skill|<source>|<skill>|<geo>  discover|<cc|domains|web>  seed|  sweep|  ondemand|<hash>
@@ -76,6 +76,8 @@ export async function runTask(id: string): Promise<Outcome> {
       const c = await getCompany(rest);
       if (!c) return { found: 0, added: 0, status: "company removed", nextMs: 365 * DAY };
       const r = await crawlCompany(c);
+      if (r.renamed) return { found: r.found, added: r.added, status: r.status, nextMs: 0, drop: true }; // its board now has its own task
+      if (r.status === "no job board") return { found: 0, added: 0, status: r.status, nextMs: jitter(30 * DAY) }; // not an error: look again next month
       const bad = r.status !== "ok";
       const fails = bad ? await redis.hincrby(k("sched", "fail"), id, 1) : (await redis.hdel(k("sched", "fail"), id), 0);
       return { found: r.found, added: r.added, status: r.status, nextMs: bad ? Math.min(7 * DAY, HOUR * 2 ** Math.min(fails, 7)) : jitter(r.found > 0 ? config.hotBoardHours * HOUR : config.coldBoardDays * DAY) };

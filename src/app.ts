@@ -25,7 +25,7 @@ function paramsFrom(q: Record<string, unknown>): SearchParams {
   return {
     title: first(q.jobtitle ?? q.jobTitle ?? q.title ?? q.q), location: first(q.location ?? q.city) || undefined, country: first(q.country) || undefined,
     skills, company: first(q.company) || undefined, source: first(q.source) || undefined, remote,
-    postedDays: q.posted ? int(q.posted, 0, 1, 365) : undefined, page: int(q.page, 1, 1, 100_000), limit: int(q.limit, 20, 1, config.maxLimit),
+    postedDays: q.posted ? int(q.posted, 0, 1, 365) : undefined, page: int(q.page, 1, 1, 100_000), limit: int(q.limit ?? q.size, 20, 1, config.maxLimit),
   };
 }
 
