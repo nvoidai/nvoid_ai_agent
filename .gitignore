@@ -1,5 +1,5 @@
 node_modules
 dist
-.env
+# .env  dont uncomment this line, also dont remove .env file!
 data
 *.log

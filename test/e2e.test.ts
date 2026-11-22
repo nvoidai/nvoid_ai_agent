@@ -118,6 +118,7 @@ check("job shape: summary <=240 chars, skills, source, link, no internals", (() 
 check("size works as an alias of limit (/agent/crawl?page=1&size=3)", (await get("/agent/crawl?page=1&size=3")).body.jobs.length === 3 && (await get("/agent/crawl?size=3")).body.limit === 3);
 check("limit is capped", (await get("/agent/crawl?limit=100000")).body.limit === config.maxLimit);
 check("/agent/jobs/:id", (await get(`/agent/jobs/${noida.body.jobs[0].id}`)).body.title === noida.body.jobs[0].title);
+{ const sm = (await get("/agent/sitemap?size=3&page=1")).body; check("/agent/sitemap lists newest jobs for search-engine sitemaps", sm.total > 3 && sm.jobs.length === 3 && sm.jobs.every((j: any) => j.id && j.title && j.postedAt), JSON.stringify(sm).slice(0, 200)); }
 check("/agent/stats counts by source and country", (await get("/agent/stats")).body.total === 8 && (await get("/agent/stats")).body.bySource.greenhouse >= 4);
 check("/agent/skills lists 200+ skills with counts", (await get("/agent/skills")).body.skills.length >= 200);
 check("run endpoint needs an admin key", (await fetch(api + "/agent/crawl/run", { method: "POST", headers: { "x-api-key": "testkey", "content-type": "application/json" }, body: "{}" })).status === 403 && (await fetch(api + "/agent/crawl/run", { method: "POST", headers: { "x-api-key": "adminkey", "content-type": "application/json" }, body: "{}" })).status === 200);

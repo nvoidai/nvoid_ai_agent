@@ -80,6 +80,13 @@ export function createApp() {
   app.get(["/agent/crawl", "/agent/crwal"], crawl);
   app.get("/agent/jobs/:id", async (req, res) => { const j = await getStored(req.params.id); if (!j) return err(res, 404, "not_found", "no such job (it may have been closed)"); const { _i, ...pub } = j; res.json(pub); });
 
+  app.get("/agent/sitemap", async (req, res) => {
+    const size = int(req.query.size, 1000, 1, 5000), page = int(req.query.page, 1, 1, 1000);
+    const [total, ids] = await Promise.all([redis.zcard(k("z", "all")), redis.zrevrange(k("z", "all"), (page - 1) * size, page * size - 1)]);
+    const raw = ids.length ? await redis.mget(ids.map((id) => k("job", id))) : [];
+    const jobs = raw.flatMap((r) => { if (!r) return []; const j = JSON.parse(r); return [{ id: j.id, title: j.title, company: j.company, city: j.location.city, postedAt: j.postedAt ?? j.firstSeen }]; });
+    res.json({ total, page, size, jobs });
+  });
   app.get("/agent/stats", async (_req, res) => res.json(await indexStats()));
   app.get("/agent/skills", async (req, res) => {
     const counts = req.query.counts !== "false";
