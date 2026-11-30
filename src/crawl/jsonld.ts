@@ -36,6 +36,10 @@ export function parseJobPostings(html: string, pageUrl: string): RawJob[] {
           url,
           description: item.description ? stripHtml(String(item.description)).slice(0, 8000) : undefined,
           salary: sal ? `${sal.minValue ?? sal.value ?? ""}-${sal.maxValue ?? ""} ${item.baseSalary?.currency ?? ""}`.trim() : undefined,
+          salaryMin: Number(sal?.minValue ?? sal?.value) || undefined, salaryMax: Number(sal?.maxValue ?? sal?.value) || undefined,
+          currency: typeof item.baseSalary?.currency === "string" ? item.baseSalary.currency : undefined, salaryPeriod: typeof sal?.unitText === "string" ? sal.unitText : undefined,
+          employmentType: Array.isArray(item.employmentType) ? item.employmentType.join(" ") : typeof item.employmentType === "string" ? item.employmentType : undefined,
+          validThrough: typeof item.validThrough === "string" ? item.validThrough : undefined,
           postedAt: item.datePosted,
           remote: item.jobLocationType === "TELECOMMUTE",
         });

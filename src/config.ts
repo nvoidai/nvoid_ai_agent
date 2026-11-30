@@ -1,3 +1,4 @@
+import { COUNTRIES } from "./catalog/countries.js";
 try { process.loadEnvFile(".env"); } catch { /* no .env file: real environment variables are used */ }
 const e = process.env;
 const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
@@ -17,23 +18,27 @@ export const config = {
   trustProxy: e.TRUST_PROXY ?? "",
   ratePerMinute: num(e.RATE_PER_MINUTE, 600),
   publicBaseUrl: e.PUBLIC_BASE_URL ?? "https://nvoidai.com",
-  seoPathTemplate: e.SEO_PATH_TEMPLATE ?? "/jobs/{country}/{city}/{title}",
   // ---- redis
   redisUrl: e.REDIS_URL ?? "redis://127.0.0.1:6379",
   prefix: e.REDIS_PREFIX ?? "nvoid",
-  targetJobs: num(e.TARGET_JOBS, 100_000),
+  targetPerCountry: num(e.TARGET_PER_COUNTRY, 300_000),   // the goal shown in /agent/stats (jobs per country); nothing is estimated against it
   queryCacheSeconds: num(e.QUERY_CACHE_SECONDS, 45),
   maxLimit: num(e.MAX_LIMIT, 100),
   // ---- index hygiene
   expireAfterDays: num(e.EXPIRE_AFTER_DAYS, 14),   // not seen by any crawl for this long = removed
   maxSummaryChars: 240,
+  storeDescription: bool(e.STORE_DESCRIPTION, true),   // keep each job's full text (gzipped, ~1.5 KB) for GET /agent/crawl/jobs/{id}
+  maxDescriptionChars: num(e.MAX_DESCRIPTION_CHARS, 8000),
+  // ---- India focus + data quality
+  focusCountries: list(e.FOCUS_COUNTRIES ?? COUNTRIES.map((c) => c.code).join(",")).map((c) => c.toUpperCase()),   // only jobs located in these countries (plus remote jobs that can be done from them) are stored. Default = the 26 catalogued countries. FOCUS_COUNTRIES=IN for India only; empty = everything, even unknown places
+  maxAgeDays: num(e.MAX_AGE_DAYS, 45),             // a posting whose own date is older than this is not stored
+  minQuality: num(e.MIN_QUALITY, 50),              // jobs scoring below this (0-100) are rejected: spam, pay-to-work, no company ...
   // ---- crawler
   workerConcurrency: num(e.WORKER_CONCURRENCY, 6),
   hostDelayMs: num(e.HOST_DELAY_MS, 1000),
   apiDelayMs: num(e.API_DELAY_MS, 250),
   respectRobots: bool(e.RESPECT_ROBOTS, true),
   userAgent: e.USER_AGENT ?? "Mozilla/5.0 (compatible; NvoidBot/2.0; +https://nvoidai.com/bot)",
-  hhUserAgent: e.HH_USER_AGENT ?? "NvoidJobsAPI/2.0 (jobs@nvoidai.com)",
   requestTimeoutMs: num(e.REQUEST_TIMEOUT_MS, 20_000),
   hotBoardHours: num(e.BOARD_REFRESH_HOURS, 12),
   coldBoardDays: num(e.COLD_BOARD_DAYS, 7),
@@ -48,12 +53,12 @@ export const config = {
   webSearch: bool(e.WEB_SEARCH, false),              // optional: dork public ATS pages by skill x city (fragile, rate-limited)
   webGapMs: num(e.WEB_GAP_MS, 1500),
   onDemandPerHour: num(e.ON_DEMAND_PER_HOUR, 60),
-  companiesFile: e.COMPANIES_FILE ?? "seeds/companies.txt",
+  companiesFile: e.COMPANIES_FILE ?? "seeds/companies.txt,seeds/india-companies.txt,seeds/us.txt,seeds/gb.txt,seeds/ca.txt,seeds/au.txt,seeds/de.txt,seeds/sg.txt,seeds/ae.txt,seeds/sa.txt,seeds/pk.txt",   // comma separated: every file is loaded
   domainsFile: e.DOMAINS_FILE ?? "seeds/domains.txt",
   domainScheme: e.DOMAIN_SCHEME ?? "https",
   ccBase: e.CC_BASE ?? "https://index.commoncrawl.org",
   ccMaxPages: num(e.CC_MAX_PAGES, 30),
-  discoverCities: list(e.DISCOVER_CITIES ?? "noida,delhi,gurgaon,bengaluru,pune,hyderabad,mumbai,dubai,riyadh,karachi,singapore,berlin,sydney,london"),
+  discoverCities: list(e.DISCOVER_CITIES ?? "bengaluru,pune,hyderabad,mumbai,delhi,new york,san francisco,austin,london,manchester,toronto,vancouver,sydney,melbourne,berlin,munich,singapore,dubai,abu dhabi,riyadh,jeddah,karachi,lahore"),
   discoverTitles: ["developer", "engineer"], discoverWebPages: 2,
 
   atsUrls: {
@@ -82,8 +87,6 @@ export const config = {
     arbeitnow: "https://www.arbeitnow.com/api/job-board-api?page={page}",
     arbeitsagentur: "https://rest.arbeitsagentur.de/jobboerse/jobsuche-service/pc/v4/jobs?was={q}&wo={wo}&page={page}&size=100",
     mycareersfuture: "https://api.mycareersfuture.gov.sg/v2/jobs?search={q}&limit=100&page={page0}",
-    hh: "https://api.hh.ru/vacancies?text={q}&area={area}&per_page=100&page={page0}",
-    dou: "https://jobs.dou.ua/vacancies/feeds/?search={q}",
     ddg: "https://html.duckduckgo.com/html/",
   } as Record<string, string>,
 };

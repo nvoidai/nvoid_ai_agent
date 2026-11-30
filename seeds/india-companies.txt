@@ -1,0 +1,533 @@
+# India-first seed list. Names only: the crawler probes Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ... for each one.
+# A name with no public job board is re-checked once a month at no cost. Add "Name | https://careers.example.com" for a company with its own career page.
+# Add as many as you can: more real employers is the main way the India pool grows.
+
+# Indian unicorns and large startups
+Razorpay
+Zerodha
+Groww
+CRED
+Meesho
+Swiggy
+Zomato
+PhonePe
+Paytm
+Flipkart
+Myntra
+Nykaa
+Lenskart
+Ola
+Ola Electric
+Ather Energy
+Udaan
+Zepto
+Blinkit
+BigBasket
+Dream11
+MPL
+Games24x7
+Nazara
+Delhivery
+Shadowfax
+Porter
+Rapido
+Urban Company
+Dunzo
+PolicyBazaar
+Acko
+Digit Insurance
+Cars24
+Spinny
+CarDekho
+OLX India
+Info Edge
+Naukri
+99acres
+Housing.com
+NoBroker
+Square Yards
+MagicBricks
+OYO
+MakeMyTrip
+ixigo
+Cleartrip
+EaseMyTrip
+RedBus
+Yatra
+Treebo
+Zoomcar
+
+# Fintech and finance
+Pine Labs
+Juspay
+Cashfree
+PayU
+BharatPe
+Slice
+Jar
+Fi Money
+Jupiter Money
+Navi
+KreditBee
+MoneyView
+Lendingkart
+Capital Float
+Razorpay X
+Open Financial
+Zeta
+Setu
+Perfios
+Signzy
+IDfy
+Digio
+Decentro
+Easebuzz
+InstaMojo
+Mintoak
+Upstox
+Angel One
+5paisa
+Dhan
+Smallcase
+INDmoney
+Kuvera
+ET Money
+Scripbox
+Paisabazaar
+BankBazaar
+Credgenics
+Yubi
+CredAvenue
+Bajaj Finserv
+Bajaj Finance
+HDFC Bank
+ICICI Bank
+Axis Bank
+Kotak Mahindra Bank
+IDFC First Bank
+Yes Bank
+IndusInd Bank
+Federal Bank
+AU Small Finance Bank
+Tata Capital
+Aditya Birla Capital
+Muthoot Finance
+Mahindra Finance
+Poonawalla Fincorp
+Piramal Finance
+L&T Finance
+Shriram Finance
+Cholamandalam
+Home First Finance
+Aavas Financiers
+
+# SaaS and product companies
+Freshworks
+Zoho
+Chargebee
+Postman
+BrowserStack
+Hasura
+Atlan
+Clevertap
+MoEngage
+WebEngage
+Netcore
+Sprinklr
+Druva
+Icertis
+Innovaccer
+Darwinbox
+Keka
+greytHR
+Leadsquared
+Whatfix
+Mindtickle
+Zenoti
+Zetwerk
+Capillary Technologies
+Yellow.ai
+Gupshup
+Exotel
+Ozonetel
+Knowlarity
+Haptik
+Uniphore
+Observe.AI
+Sarvam AI
+Krutrim
+Ola Krutrim
+Fractal Analytics
+Mu Sigma
+LatentView
+Tredence
+Quantiphi
+Sigmoid
+Tiger Analytics
+TheMathCompany
+Gramener
+Tata 1mg
+Pristyn Care
+PharmEasy
+Practo
+Cure.fit
+Cult.fit
+HealthifyMe
+Innovaccer India
+Eka Care
+Qure.ai
+Even Healthcare
+Mfine
+Medikabazaar
+
+# Edtech
+Byju's
+PhysicsWallah
+Unacademy
+upGrad
+Vedantu
+Eruditus
+Scaler
+Masai School
+Newton School
+Coding Ninjas
+Simplilearn
+Great Learning
+Testbook
+Adda247
+Embibe
+Toppr
+Teachmint
+Classplus
+Doubtnut
+Leverage Edu
+Cuemath
+Lido Learning
+Chegg India
+Skillsoft India
+Coursera India
+Internshala
+Apna
+Instahyre
+Cutshort
+Hirect
+foundit
+TimesJobs
+Shine.com
+WorkIndia
+Quess Corp
+TeamLease
+Randstad India
+ManpowerGroup India
+Adecco India
+Kelly Services India
+
+# IT services and consulting
+Tata Consultancy Services
+Infosys
+Wipro
+HCLTech
+Tech Mahindra
+LTIMindtree
+Mphasis
+Persistent Systems
+Coforge
+Cyient
+Zensar
+Hexaware
+Birlasoft
+Sonata Software
+Mastek
+Happiest Minds
+Tata Elxsi
+KPIT
+Newgen
+Intellect Design Arena
+Nucleus Software
+3i Infotech
+Ramco Systems
+Subex
+Rategain
+Affle
+InfoBeans
+Nagarro
+EPAM India
+Thoughtworks India
+GlobalLogic
+Virtusa
+Cognizant
+Capgemini India
+Accenture India
+Deloitte India
+EY India
+KPMG India
+PwC India
+Genpact
+WNS
+EXL
+Firstsource
+Concentrix India
+Teleperformance India
+TaskUs India
+Startek India
+Hinduja Global Solutions
+Conduent India
+iEnergizer
+Sutherland Global
+Alorica India
+Tech Mahindra BPS
+
+# Global companies with India engineering centres (GCCs)
+Google India
+Microsoft India
+Amazon India
+Adobe India
+Atlassian India
+Intuit India
+Oracle India
+SAP Labs India
+Salesforce India
+VMware India
+Cisco India
+Dell Technologies India
+HP India
+IBM India
+Intel India
+Qualcomm India
+NVIDIA India
+AMD India
+Texas Instruments India
+Samsung R&D India
+Sony India Software Centre
+Uber India
+Walmart Global Tech India
+Target India
+Lowe's India
+Best Buy India
+Wells Fargo India
+JPMorgan India
+Goldman Sachs India
+Morgan Stanley India
+Barclays India
+Citi India
+Standard Chartered GBS
+HSBC India
+Deutsche Bank India
+American Express India
+Mastercard India
+Visa India
+PayPal India
+Booking.com India
+Expedia India
+Nutanix India
+Pure Storage India
+Rubrik India
+Zscaler India
+Palo Alto Networks India
+Juniper India
+ServiceNow India
+Workday India
+Twilio India
+Okta India
+Snowflake India
+Databricks India
+Confluent India
+MongoDB India
+Elastic India
+Red Hat India
+Siemens India
+Bosch India
+Honeywell India
+GE Healthcare India
+Philips India
+Schneider Electric India
+ABB India
+Mercedes-Benz Research India
+Volvo Group India
+Ford India
+Hyundai India
+Maruti Suzuki
+Tata Motors
+Mahindra
+TVS Motor
+Bajaj Auto
+Hero MotoCorp
+Ashok Leyland
+Eicher Motors
+
+# Ecommerce, consumer, D2C, media
+Amazon Pay India
+Reliance Jio
+JioMart
+Reliance Retail
+Tata Digital
+Tata Neu
+Tata 1mg India
+BigBasket India
+Licious
+FreshToHome
+Country Delight
+Milkbasket
+Pepperfry
+Urban Ladder
+FirstCry
+Mamaearth
+Honasa Consumer
+boAt
+Noise
+Sugar Cosmetics
+Wakefit
+Sleepwell
+Purplle
+Mensa Brands
+GlobalBees
+Bewakoof
+Snapdeal
+ShopClues
+Shiprocket
+Pickrr
+Ecom Express
+XpressBees
+Blue Dart
+Rivigo
+BlackBuck
+Zeta India
+Hotstar
+JioCinema
+Disney Hotstar
+SonyLIV
+ZEE5
+Voot
+MX Player
+Gaana
+JioSaavn
+Wynk
+Dailyhunt
+ShareChat
+Moj
+Koo
+Pocket FM
+Kuku FM
+Josh
+InMobi
+Glance
+Vserv
+Verse Innovation
+Times Internet
+Network18
+Hindustan Times Digital
+NDTV
+India Today Digital
+Zomato Hyperpure
+
+# Mobility, energy, deep tech, manufacturing
+Tata Power
+Adani
+Adani Green Energy
+ReNew Power
+Waaree Energies
+Tata Steel
+JSW
+Reliance Industries
+ONGC
+Indian Oil
+L&T
+Larsen and Toubro
+Larsen & Toubro Technology Services
+Godrej
+Godrej Properties
+Mahindra Lifespace
+DLF
+Prestige Group
+Brigade Group
+Sobha
+Lodha
+Embassy Group
+Tata Projects
+Tata Advanced Systems
+Bharat Forge
+Hindustan Aeronautics
+ISRO
+Skyroot Aerospace
+Agnikul
+Pixxel
+Dhruva Space
+Ather
+Simple Energy
+Revolt Motors
+Euler Motors
+Yulu
+Bounce
+Vogo
+BluSmart
+Lithium Urban
+Exide
+Amara Raja
+Tata Autocomp
+Sona Comstar
+Uno Minda
+Motherson
+Havells
+Polycab
+Bajaj Electricals
+Crompton
+Voltas
+Blue Star
+Dixon Technologies
+Tata Electronics
+Foxconn India
+Wistron India
+Micromax
+Lava
+Karbonn
+
+# AI, gaming, crypto and newer-gen startups
+Sarvam
+Gnani.ai
+Wadhwani AI
+Krutrim SI Designs
+CoRover
+Mad Street Den
+Vernacular.ai
+Skit.ai
+Rephrase.ai
+Pixis
+Locus.sh
+Fareye
+Mfilterit
+Zluri
+Rocketlane
+Hevo Data
+Atlan India
+Rudderstack
+Mindtree
+Nxtra
+Yotta
+CtrlS
+Tata Communications
+Sify
+Netmagic
+Techjockey
+Rapyd India
+Coinswitch
+CoinDCX
+WazirX
+Mudrex
+Polygon
+Biconomy
+Hike
+Rooter
+Loco
+Winzo
+Zupee
+Junglee Games
+Head Digital Works
+A23
+Moonfrog
+Octro
+Dream Sports
+Sportskeeda
+FanCode
+Kheloo
+Mobile Premier League
+Paytm First Games

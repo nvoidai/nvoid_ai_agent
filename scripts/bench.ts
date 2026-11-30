@@ -6,7 +6,8 @@ const proc = process.env.TEST_REDIS_URL ? undefined : spawn("redis-server", ["--
 await new Promise((r) => setTimeout(r, 600));
 Object.assign(process.env, { REDIS_URL: url, REDIS_PREFIX: "nvbench", QUERY_CACHE_SECONDS: "30" });
 const { redis, deleteByPrefix } = await import("../src/redis.js");
-const { upsertJobs, indexStats } = await import("../src/store.js");
+const { upsertJobs } = await import("../src/store.js");
+const { buildStats } = await import("../src/stats.js");
 const { searchJobs } = await import("../src/search.js");
 const { TITLES, COUNTRIES } = await import("../src/catalog/index.js");
 const { SKILLS } = await import("../src/catalog/skills.js");
@@ -24,15 +25,18 @@ for (let off = 0; off < N; off += 2000) {
   added += (await upsertJobs(batch, { id: "bench", name: "bench", type: "feed" })).added;
 }
 const secs = (Date.now() - t0) / 1000;
-const st = await indexStats();
-console.log(`ingest: ${added} jobs in ${secs.toFixed(1)}s (${Math.round(added / secs)}/s). redis memory: ${st.redisMemory}. ${await redis.dbsize()} keys`);
+const st: any = await buildStats();
+const mb = st.connection.redis.memoryUsedMb;
+console.log(`ingest: ${added} jobs in ${secs.toFixed(1)}s (${Math.round(added / secs)}/s). redis memory: ${mb} MB = ${(mb * 1024 / added).toFixed(1)} KB per job. ${await redis.dbsize()} keys`);
 const time = async (label: string, p: Parameters<typeof searchJobs>[0], reps = 1) => {
   const t = process.hrtime.bigint(); let r; for (let i = 0; i < reps; i++) r = await searchJobs(p);
   console.log(`${label.padEnd(54)} ${r!.total.toString().padStart(7)} results   first call ${(Number(process.hrtime.bigint() - t) / 1e6 / reps).toFixed(1)} ms`);
 };
 await time("no input (all jobs, page 1)", {});
-await time("no input, page 5000 (deep)", { page: 5000 });
+await time("no input, page 500 (deep)", { page: 500 });
 await time("java developer + noida (cold)", { title: "java developer", location: "noida" });
+await time("Texas + salary 100k-150k USD", { location: "texas", salary: { min: 100000, max: 150000 } });
+await time("country=DE, company prefix", { country: "DE", company: "company 1" });
 await time("java developer + noida (cached 2nd call, avg of 50)", { title: "java developer", location: "noida" }, 50);
 await time("java developer + noida, page 3", { title: "java developer", location: "noida", page: 3 });
 await time("developer + Delhi NCR (huge)", { title: "developer", location: "delhi ncr" });

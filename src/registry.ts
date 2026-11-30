@@ -39,9 +39,11 @@ export function parseSeedLine(line: string) {
   const locations = rest.filter((r) => r && r !== url).join(",").split(",").map((s) => s.trim()).filter(Boolean);
   return { name, url, locations };
 }
-export async function loadSeedFile(file = config.companiesFile): Promise<number> {
-  let text = ""; try { text = await readFile(file, "utf8"); } catch { return 0; }
+export async function loadSeedFile(files = config.companiesFile): Promise<number> {
   let n = 0;
-  for (const line of text.split(/\r?\n/)) { const s = parseSeedLine(line); if (!s) continue; await upsertCompany({ name: s.name, careersUrl: s.url, locations: s.locations.length ? s.locations : undefined }); n++; }
+  for (const file of files.split(",").map((f) => f.trim()).filter(Boolean)) { // several files allowed: seeds/companies.txt,seeds/india-companies.txt
+    let text = ""; try { text = await readFile(file, "utf8"); } catch { continue; }
+    for (const line of text.split(/\r?\n/)) { const s = parseSeedLine(line); if (!s) continue; await upsertCompany({ name: s.name, careersUrl: s.url, locations: s.locations.length ? s.locations : undefined }); n++; }
+  }
   return n;
 }

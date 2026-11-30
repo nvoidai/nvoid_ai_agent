@@ -1,0 +1,134 @@
+# Canada: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+Shopify
+Wealthsimple
+Faire
+Hootsuite
+Clio
+Lightspeed
+Nuvei
+Thinkific
+Dapper Labs
+Slack Vancouver
+Absolute Software
+Cohere
+Ada
+Wattpad
+Kik
+Ecobee
+Kobo
+Rakuten Kobo
+Freshbooks
+Top Hat
+D2L
+Miovision
+Auvik
+Procurify
+Visier
+Unbounce
+Tenstorrent
+Untether AI
+Layer 6
+Vector Institute
+Borealis AI
+Element AI
+Mila
+Sanctuary AI
+Skylight Health
+Maple
+Spring Health
+PointClickCare
+Hootsuite Vancouver
+Mogo
+Koho
+Neo Financial
+Float
+Plooto
+Paymentus
+Bench Accounting
+Jobber
+Fiix
+Samsara Canada
+Benevity
+Intelex
+Vendasta
+Trulioo
+Mitel
+Ciena
+BlackBerry
+OpenText
+Descartes
+Constellation Software
+CGI
+Telus
+Rogers
+Bell Canada
+Royal Bank of Canada
+TD Bank
+Scotiabank
+BMO
+CIBC
+Manulife
+Sun Life
+Intact Financial
+Great-West Lifeco
+Canada Life
+Desjardins
+National Bank of Canada
+Questrade
+Wealthsimple Toronto
+Ritchie Bros
+Lululemon
+Aritzia
+Canada Goose
+Roots
+Loblaw
+Canadian Tire
+Hudson's Bay
+Metro Inc
+Sobeys
+Tim Hortons
+Restaurant Brands International
+Air Canada
+WestJet
+Canadian National Railway
+CP Rail
+Enbridge
+TC Energy
+Suncor
+Cenovus
+Canadian Natural Resources
+Teck Resources
+Barrick Gold
+Nutrien
+Bombardier
+CAE
+Magna International
+Linamar
+Open Text Waterloo
+Sandvine
+Kinaxis
+Pivotal Commware
+Shopify Ottawa
+Nokia Ottawa
+Ericsson Canada
+Google Canada
+Microsoft Canada
+Amazon Canada
+Meta Canada
+Apple Canada
+Uber Canada
+Stripe Canada
+Intuit Canada
+Salesforce Canada
+Adobe Canada
+SAP Canada
+IBM Canada
+Oracle Canada
+Cisco Canada
+Samsung Canada
+Government of Canada
+Ontario Public Service
+CBC
+Bell Media
+Corus

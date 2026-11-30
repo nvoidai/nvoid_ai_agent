@@ -13,7 +13,7 @@ if (!process.env.TEST_REDIS_URL) {
   proc.on("error", () => { console.error("redis-server not found. Install Redis or set TEST_REDIS_URL"); process.exit(2); });
   await new Promise((r) => setTimeout(r, 600));
 }
-Object.assign(process.env, { REDIS_URL: url, REDIS_PREFIX: "nvtest", API_KEY: "testkey", ADMIN_API_KEY: "adminkey", QUERY_CACHE_SECONDS: "1", API_DELAY_MS: "0", HOST_DELAY_MS: "0", RESPECT_ROBOTS: "false", NODE_ENV: "test" });
+Object.assign(process.env, { FOCUS_COUNTRIES: "", REDIS_URL: url, REDIS_PREFIX: "nvtest", API_KEY: "testkey", ADMIN_API_KEY: "adminkey", QUERY_CACHE_SECONDS: "1", API_DELAY_MS: "0", HOST_DELAY_MS: "0", RESPECT_ROBOTS: "false", NODE_ENV: "test" });
 
 const { config } = await import("../src/config.js");
 const { redis, deleteByPrefix } = await import("../src/redis.js");
@@ -59,7 +59,7 @@ config.urls.remotive = `${base}/remotive`; config.urls.himalayas = `${base}/hima
 
 // ---------------------------------------------------------------- 1. catalogs
 check("catalog: 200+ skills (unique)", SKILLS.length >= 200 && new Set(SKILLS.map((s) => s.slug)).size === SKILLS.length, String(SKILLS.length));
-check("catalog: 300+ titles, 25+ countries", TITLES.length >= 300 && COUNTRIES.length >= 25);
+check("catalog: 300+ titles, exactly the 10 covered countries", TITLES.length >= 300 && COUNTRIES.length === 10);
 const found = detectSkills("Senior Java Developer: Spring Boot, PostgreSQL, AWS, Node.js, C++, C#, CI/CD, Power BI, SEO");
 check("skills detected in free text", ["java", "spring-boot", "postgresql", "aws", "nodejs", "cpp", "csharp", "ci-cd", "power-bi", "seo"].every((s) => found.includes(s)), found.join());
 check("skill x place task matrix is large (200+ skills x sources)", matrixTaskIds().length > 1500, String(matrixTaskIds().length));
@@ -89,40 +89,35 @@ check("auth: missing / wrong key -> 401, x-api-key and Bearer -> 200, ?key= refu
 check("/health is open and says nothing sensitive", (await get("/health", {})).body.ok === true);
 
 const all = await get("/agent/crawl");
-check("no input: shows ALL jobs, paginated, newest first", all.body.total === 8 && all.body.jobs.length === 8 && all.body.meta.tiers.all === 8, JSON.stringify(all.body.meta));
-const p1 = await get("/agent/crawl?limit=3&page=1"), p3 = await get("/agent/crawl?limit=3&page=3");
+check("no input: ALL jobs, page 0, size 50 by default, newest first", all.body.total === 8 && all.body.jobs.length === 8 && all.body.page === 0 && all.body.size === 50, JSON.stringify([all.body.page, all.body.size, all.body.total]));
+const p1 = await get("/agent/crawl?size=3&page=0"), p3 = await get("/agent/crawl?size=3&page=2");
 check("pagination: totals, pages, hasNext/hasPrev", p1.body.totalPages === 3 && p1.body.hasNext && !p1.body.hasPrev && p3.body.jobs.length === 2 && !p3.body.hasNext && new Set([...p1.body.jobs, ...p3.body.jobs].map((j: any) => j.id)).size === 5);
 
 const noida = await get("/agent/crawl?jobtitle=java developer&location=noida");
-check("java developer + noida: Noida first (exact), then nearby NCR (Gurugram); never Berlin/Hyderabad/Pune", noida.body.jobs[0].match.location === "exact" && noida.body.meta.tiers.exact === 2 && noida.body.meta.tiers.nearby === 1 && noida.body.total === 3 && !titles(noida.body).some((t: string) => /Berlin|Hyderabad|Pune/.test(t)), JSON.stringify([titles(noida.body), noida.body.meta.tiers]));
+check("java developer + noida: Noida first (exact), then nearby NCR (Gurugram); never Berlin/Hyderabad/Pune", noida.body.jobs.slice(0, 2).every((j: any) => j.location.city === "Noida") && noida.body.jobs[2].location.city === "Gurgaon" && noida.body.total === 3 && !titles(noida.body).some((t: string) => /Berlin|Hyderabad|Pune/.test(t)), JSON.stringify(titles(noida.body)));
 check("synonym: 'java engineer' finds 'Java Developer' and the 'Senior Java Engineer'", (await get("/agent/crawl?jobtitle=java engineer&location=noida")).body.total === 3);
 check("title with place inside ('java developer in noida') is split automatically", (await get("/agent/crawl?jobtitle=java developer in noida")).body.total === 3);
 check("'Delhi NCR' covers Noida + Gurugram", (await get("/agent/crawl?jobtitle=java&location=Delhi NCR")).body.total === 3);
 const hyd = await get("/agent/crawl?jobtitle=java developer&location=hyderabad");
 check("Hyderabad (India) gives only the Hyderabad job", hyd.body.total === 1 && hyd.body.jobs[0].location.city === "Hyderabad");
-check("skill filter + location", (await get("/agent/crawl?skill=spring boot&location=noida")).body.total >= 1 && (await get("/agent/crawl?skill=spring-boot")).body.jobs.every((j: any) => j.skills.includes("spring-boot")));
-check("unknown skill is reported, not an error", (await get("/agent/crawl?skill=cobolx")).body.meta.unresolvedSkills?.[0] === "cobolx");
-check("remote jobs only when asked: location=noida&remote=include adds the worldwide Python job (python title)", (await get("/agent/crawl?jobtitle=python developer&location=noida")).body.total === 0 && (await get("/agent/crawl?jobtitle=python developer&location=noida&remote=include")).body.total === 1);
+check("remote jobs are not mixed into a city search; jobType=remote returns them", (await get("/agent/crawl?jobtitle=python developer&location=noida")).body.total === 0 && (await get("/agent/crawl?jobType=remote")).body.total >= 1 && (await get("/agent/crawl?jobType=remote")).body.jobs.every((j: any) => j.remote));
 check("'Worldwide' / 'Anywhere' mean no location filter; 'Remote' means remote jobs only", (await get("/agent/crawl?jobtitle=java developer&location=Worldwide")).body.total === (await get("/agent/crawl?jobtitle=java developer")).body.total && (await get("/agent/crawl?location=Anywhere")).body.total === 8 && (await get("/agent/crawl?location=Remote")).body.total === 2 && (await get("/agent/crawl?jobtitle=python&location=Remote")).body.jobs[0]?.remote === true);
 check("a country typed as the location works ('India' = country=IN); 'Remote - India' = remote jobs in India", (await get("/agent/crawl?location=India")).body.total === (await get("/agent/crawl?country=IN")).body.total && (await get("/agent/crawl?location=Germany")).body.total === 0 && (await get("/agent/crawl?location=Remote - India")).body.jobs.every((j: any) => j.remote && j.location.countryCode === "IN"), JSON.stringify((await get("/agent/crawl?location=Remote - India")).body.meta));
-check("country filter", (await get("/agent/crawl?country=DE")).body.total === 0 && (await get("/agent/crawl?country=IN")).body.total >= 6);
+check("country filter", (await get("/agent/crawl?country=DE")).body.total === 0 && (await get("/agent/crawl?country=XX")).status === 400 && (await get("/agent/crawl?country=IN")).body.total >= 6);
 check("unknown place text falls back to location words ('Sector 62' etc. would work; unknown -> empty, no crash)", (await get("/agent/crawl?jobtitle=java&location=Atlantis")).body.total === 0);
 const relax = await get("/agent/crawl?jobtitle=flutter developer");
 check("flutter developer finds the feed job", relax.body.total === 1 && relax.body.jobs[0].company === "RemoCo");
 const relaxed = await get("/agent/crawl?jobtitle=java wizard");
-check("title no job has all words of -> relaxed to the specific word, marked 'related'", relaxed.body.meta.relaxed === true && relaxed.body.total >= 3 && relaxed.body.jobs[0].match.title === "related");
+check("title no job has all words of -> relaxed to the specific word, with a note", relaxed.body.total >= 3 && relaxed.body.meta.notes.length > 0, JSON.stringify(relaxed.body.meta));
 const none = await get("/agent/crawl?jobtitle=underwater welder&location=noida");
 check("nothing found -> empty list, note, and an on-demand crawl is queued", none.body.total === 0 && none.body.meta.crawlQueued === true && (await redis.zcard(SCHED())) > 0);
 check("/agent/crwal (typo) alias works", (await get("/agent/crwal?jobtitle=java")).body.total === all.body.jobs.filter((j: any) => /java/i.test(j.title)).length);
 check("job shape: summary <=240 chars, skills, source, link, no internals", (() => { const j = noida.body.jobs[0]; if (!(j.summary.length <= 240 && j.skills.includes("java"))) console.log(JSON.stringify(j)); return j.summary.length <= 240 && j.skills.includes("java") && ["greenhouse", "lever"].includes(j.source.id) && /^https:/.test(j.url) && !("_i" in j); })());
-check("size works as an alias of limit (/agent/crawl?page=1&size=3)", (await get("/agent/crawl?page=1&size=3")).body.jobs.length === 3 && (await get("/agent/crawl?size=3")).body.limit === 3);
-check("limit is capped", (await get("/agent/crawl?limit=100000")).body.limit === config.maxLimit);
-check("/agent/jobs/:id", (await get(`/agent/jobs/${noida.body.jobs[0].id}`)).body.title === noida.body.jobs[0].title);
-{ const sm = (await get("/agent/sitemap?size=3&page=1")).body; check("/agent/sitemap lists newest jobs for search-engine sitemaps", sm.total > 3 && sm.jobs.length === 3 && sm.jobs.every((j: any) => j.id && j.title && j.postedAt), JSON.stringify(sm).slice(0, 200)); }
-check("/agent/stats counts by source and country", (await get("/agent/stats")).body.total === 8 && (await get("/agent/stats")).body.bySource.greenhouse >= 4);
-check("/agent/skills lists 200+ skills with counts", (await get("/agent/skills")).body.skills.length >= 200);
-check("run endpoint needs an admin key", (await fetch(api + "/agent/crawl/run", { method: "POST", headers: { "x-api-key": "testkey", "content-type": "application/json" }, body: "{}" })).status === 403 && (await fetch(api + "/agent/crawl/run", { method: "POST", headers: { "x-api-key": "adminkey", "content-type": "application/json" }, body: "{}" })).status === 200);
-check("legacy /v1/jobs still answers", (await get("/v1/jobs?title=java developer&city=noida")).body.total === 3);
+check("page=1&size=3 is the second page of 3", (await get("/agent/crawl?page=1&size=3")).body.jobs.length === 3 && (await get("/agent/crawl?size=3")).body.size === 3 && (await get("/agent/crawl?page=1&size=3")).body.page === 1);
+check("size above the maximum, a negative page and junk are 400, not guesses", (await get("/agent/crawl?size=100000")).status === 400 && (await get("/agent/crawl?size=100000")).body.error.code === "invalid_size" && (await get("/agent/crawl?page=-1")).body.error.code === "invalid_page" && (await get("/agent/crawl?page=abc")).status === 400 && (await get("/agent/crawl?jobType=astronaut")).body.error.code === "invalid_jobType");
+{ const d = await get(`/agent/crawl/jobs/${noida.body.jobs[0].id}`); check("/agent/crawl/jobs/{id}: details with the full text", d.body.title === noida.body.jobs[0].title && typeof d.body.description === "string" && d.body.description.length > 0 && !("_i" in d.body), JSON.stringify(d.body).slice(0, 300)); check("job id: unknown -> 404, malformed -> 400", (await get("/agent/crawl/jobs/0000000000000000")).status === 404 && (await get("/agent/crawl/jobs/xyz")).status === 400); }
+{ const st = (await get("/agent/stats")).body; check("/agent/stats: status, connections, totals, sources with counts, countries with targets", st.status && st.connection.redis.ok === true && st.connection.redis.latencyMs >= 0 && st.totals.jobs === 8 && st.sources.find((x: any) => x.id === "greenhouse").jobs >= 4 && st.countries.length === 10 && st.countries.find((c: any) => c.code === "IN").jobs >= 6 && st.countries[0].target === config.targetPerCountry && "duplicatesRemoved" in st.quality, JSON.stringify(st).slice(0, 400)); }
+check("everything else is gone: the API is four endpoints", (await get("/agent/skills")).status === 404 && (await get("/agent/match")).status === 404 && (await get("/v1/jobs")).status === 404 && (await get("/agent/jobs/abc")).status === 404 && (await get("/agent/seo/resolve")).status === 404 && (await fetch(api + "/agent/crawl/run", { method: "POST", headers: { "x-api-key": "adminkey" } })).status === 404);
 
 // ---------------------------------------------------------------- 4. housekeeping
 await redis.zadd(k("z", "lastseen"), Date.now() - 40 * 86_400_000, noida.body.jobs[0].id);

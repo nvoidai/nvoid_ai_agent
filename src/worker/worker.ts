@@ -19,6 +19,7 @@ export function startWorker(log: (s: string) => void = console.log, opts: { kind
     const seeded = await seedTasks();
     log(`worker: queue ready (${seeded.boards} company boards, ${seeded.matrix} skill x place tasks), concurrency ${config.workerConcurrency}`);
     while (!stopping) {
+      await redis.set(k("worker", "hb"), JSON.stringify({ at: Date.now(), inflight }), "EX", 120).catch(() => {}); // /agent/stats reads this
       const free = config.workerConcurrency - inflight;
       let ids: string[] = [];
       if (free > 0) { try { const now = Date.now(); ids = await redis.claimDue(SCHED(), now, now + LEASE_MS, free, (opts.kinds ?? []).join(",")); } catch (e) { log("worker: redis error " + (e as Error).message); } }

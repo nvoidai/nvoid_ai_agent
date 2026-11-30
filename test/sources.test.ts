@@ -5,7 +5,7 @@ import http from "node:http";
 let proc: ChildProcess | undefined;
 const url = process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6394/0";
 if (!process.env.TEST_REDIS_URL) { proc = spawn("redis-server", ["--port", "6394", "--save", "", "--appendonly", "no"], { stdio: "ignore" }); await new Promise((r) => setTimeout(r, 600)); }
-Object.assign(process.env, { REDIS_URL: url, REDIS_PREFIX: "nvsrc", API_DELAY_MS: "0", HOST_DELAY_MS: "0", RESPECT_ROBOTS: "false", NODE_ENV: "test", MAX_PAGES_PER_QUERY: "4" });
+Object.assign(process.env, { FOCUS_COUNTRIES: "", REDIS_URL: url, REDIS_PREFIX: "nvsrc", API_DELAY_MS: "0", HOST_DELAY_MS: "0", RESPECT_ROBOTS: "false", NODE_ENV: "test", MAX_PAGES_PER_QUERY: "4" });
 const { config } = await import("../src/config.js");
 const { redis, deleteByPrefix, k } = await import("../src/redis.js");
 const { searchJobs } = await import("../src/search.js");
@@ -49,8 +49,6 @@ const mock = http.createServer(async (req, res) => {
   if (p === "/arbeitnow") return J({ data: page <= 2 ? [{ title: `Java Entwickler ${page}`, company_name: "DeCo", location: "Berlin", url: `https://arbeitnow.mock/${page}`, description: "<p>Java Spring Boot</p>", created_at: Date.now() / 1000, remote: false, job_types: ["full_time"] }] : [] });
   if (p === "/ba") { seenHeaders.ba = req.headers["x-api-key"] as string; seenHeaders.baq = q.get("was") + "|" + q.get("wo"); return J({ stellenangebote: page === 1 ? [{ titel: "Softwareentwickler Java", beruf: "Softwareentwickler", arbeitgeber: "BaCo", arbeitsort: { ort: "München", region: "Bayern" }, refnr: "10001-XYZ", aktuelleVeroeffentlichungsdatum: "2026-11-10" }] : [] }); }
   if (p === "/mcf") { const pg = Number(q.get("page") ?? 0); return J({ results: pg === 0 ? [{ title: "Java Developer", uuid: "u1", postedCompany: { name: "SgCo" }, address: { districts: [{ location: "Raffles Place" }] }, metadata: { jobDetailsUrl: "https://mcf.mock/u1", newPostingDate: "2026-11-11" }, salary: { minimum: 6000, maximum: 9000 }, description: "<p>Java and AWS</p>", employmentTypes: [{ employmentType: "Full Time" }] }] : [] }); }
-  if (p === "/hh") { seenHeaders.hh = req.headers["hh-user-agent"] as string; seenHeaders.hhq = q.get("text") + "|" + q.get("area"); const pg = Number(q.get("page") ?? 0); return J({ items: pg === 0 ? [{ name: "Java разработчик", employer: { name: "RuCo" }, area: { name: "Москва" }, alternate_url: "https://hh.mock/v1", snippet: { responsibility: "Java", requirement: "Spring" }, published_at: now, salary: { from: 200000, to: 300000, currency: "RUR" }, schedule: { id: "remote" }, employment: { name: "Полная занятость" } }] : [] }); }
-  if (p === "/dou") return XML(`<rss><channel><item><title>Java Developer в UaCo, Київ</title><link>https://dou.mock/1</link><description>Java</description><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`);
   // ---- Common Crawl
   if (p === "/cc/collinfo.json") return J([{ id: "CC-MAIN-TEST", "cdx-api": `${base}/cc/index` }]);
   if (p === "/cc/index") { const pat = q.get("url") ?? ""; if (q.get("showNumPages")) return J({ pages: 1 }); return res.end(pat.startsWith("boards.greenhouse") ? `{"url":"https://boards.greenhouse.io/newco/jobs/1"}\n{"url":"https://boards.greenhouse.io/newco/jobs/2"}\n{"url":"https://boards.greenhouse.io/otherco"}\n` : pat.startsWith("jobs.lever") ? `{"url":"https://jobs.lever.co/leverco/abc"}\n` : ""); }
@@ -61,7 +59,7 @@ const base = `http://127.0.0.1:${(mock.address() as any).port}`;
 for (const t of ["greenhouse", "lever", "ashby", "workable", "bamboohr", "breezy", "recruitee"]) config.atsUrls[t] = `${base}/${t}/{token}`;
 config.atsUrls.smartrecruiters = `${base}/sr/{token}?limit=100&offset={offset}`;
 config.atsUrls.workday = `${base}/wd/{tenant}/{site}/jobs`; config.atsUrls.workdayDetail = `${base}/wd/{tenant}/{site}{path}`;
-Object.assign(config.urls, { remoteok: `${base}/remoteok`, wwr: `${base}/wwr`, workingnomads: `${base}/workingnomads`, himalayasBulk: `${base}/him-bulk?offset={offset}`, jobicy: `${base}/jobicy?tag={q}`, themuse: `${base}/themuse?page={page}`, arbeitnow: `${base}/arbeitnow?page={page}`, arbeitsagentur: `${base}/ba?was={q}&wo={wo}&page={page}`, mycareersfuture: `${base}/mcf?search={q}&page={page0}`, hh: `${base}/hh?text={q}&area={area}&page={page0}`, dou: `${base}/dou?search={q}` });
+Object.assign(config.urls, { remoteok: `${base}/remoteok`, wwr: `${base}/wwr`, workingnomads: `${base}/workingnomads`, himalayasBulk: `${base}/him-bulk?offset={offset}`, jobicy: `${base}/jobicy?tag={q}`, themuse: `${base}/themuse?page={page}`, arbeitnow: `${base}/arbeitnow?page={page}`, arbeitsagentur: `${base}/ba?was={q}&wo={wo}&page={page}`, mycareersfuture: `${base}/mcf?search={q}&page={page0}` });
 config.ccBase = `${base}/cc`;
 
 const find = async (p: Parameters<typeof searchJobs>[0]) => searchJobs({ limit: 100, ...p });
@@ -89,21 +87,19 @@ const none = await crawlCompany(await upsertCompany({ name: "Nobody Labs" }));
 check("company with no public board: reported as 'no job board' (retried monthly, not an error)", none.status === "no job board", none.status);
 const nb = await runTask("board|name:nobody-labs");
 check("  ...and scheduled ~30 days out", nb.status === "no job board" && nb.nextMs > 25 * 86400000, JSON.stringify(nb));
-await redis.zadd(SCHED(), 1, "skill|hh|java|cc:RU", 1, "board|greenhouse:gamma");
+await redis.zadd(SCHED(), 1, "board|greenhouse:gamma");
 const claimed = await redis.claimDue(SCHED(), Date.now(), Date.now() + 60000, 10, "board|");
 check("worker can be limited to some kinds of tasks (no skill tasks claimed)", claimed.length >= 1 && claimed.every((x) => x.startsWith("board|")), JSON.stringify(claimed));
 
 // ------------------------------------------------------------- feeds and search sources
-const tasks: [string, number][] = [["feed|remoteok", 1], ["feed|weworkremotely", 1], ["feed|workingnomads", 1], ["feed|himalayas", 2], ["feed|jobicy", 1], ["feed|themuse", 3], ["feed|arbeitnow", 2], ["feed|mycareersfuture", 1], ["skill|arbeitsagentur|java|DE:munich", 1], ["skill|hh|java|cc:RU", 1], ["skill|hh|java|RU:moscow", 0], ["skill|dou|java|cc:UA", 1], ["skill|mycareersfuture|java|cc:SG", 0]];
+const tasks: [string, number][] = [["feed|remoteok", 1], ["feed|weworkremotely", 1], ["feed|workingnomads", 1], ["feed|himalayas", 2], ["feed|jobicy", 1], ["feed|themuse", 3], ["feed|arbeitnow", 2], ["feed|mycareersfuture", 1], ["skill|arbeitsagentur|java|DE:munich", 1], ["skill|mycareersfuture|java|cc:SG", 0]];
 for (const [t, want] of tasks) { const before = await jobCount(); const o = await runTask(t); check(`task ${t}: ${o.status}, +${o.added} jobs`, o.status === "ok" && (await jobCount()) - before === want, `${JSON.stringify(o)} expected +${want}`); }
 check("Arbeitsagentur sent the public API key header and the German+English term/city", seenHeaders.ba === "jobboerse-jobsuche" && /Java/i.test(seenHeaders.baq ?? ""), JSON.stringify(seenHeaders));
-check("hh.ru sent its required HH-User-Agent and the Moscow area id", !!seenHeaders.hh && seenHeaders.hhq?.endsWith("|1"), JSON.stringify(seenHeaders));
 await one("remote feed job: Rust Developer, salary kept", (r) => r.total === 1 && r.jobs[0].salary?.min === 90000 && r.jobs[0].remote, { title: "rust developer" });
 await one("RSS feed: 'Company: Title' split correctly", (r) => r.total === 1 && r.jobs[0].company === "WwrCo", { title: "ruby on rails developer" });
 await one("The Muse: city job is local, 'Flexible / Remote' is flagged remote", (r) => r.total === 3, { source: "themuse" });
 await one("Munich job from Arbeitsagentur is in Germany", (r) => r.total >= 1 && r.jobs[0].location.countryCode === "DE", { title: "softwareentwickler", country: "DE" });
 await one("Singapore job from MyCareersFuture has SGD salary and SG country", (r) => r.total >= 1 && r.jobs[0].salary?.currency === "SGD", { country: "SG" });
-await one("Moscow job from hh.ru is in Russia and remote", (r) => r.jobs.some((j) => j.location.countryCode === "RU" && j.remote), { country: "RU", remote: "include" });
 
 // ------------------------------------------------------------- on-demand + discovery + seeds
 const queued = await enqueueOnDemand("java developer", "singapore");

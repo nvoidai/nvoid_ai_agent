@@ -1,0 +1,138 @@
+# Pakistan: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+Systems Limited
+NetSol Technologies
+Avanza Solutions
+TRG Pakistan
+Ibex
+10Pearls
+Arbisoft
+Folio3
+VentureDive
+Devsinc
+Tkxel
+Contour Software
+Afiniti
+Careem Pakistan
+Daraz
+Foodpanda Pakistan
+Bykea
+Airlift
+Zameen.com
+OLX Pakistan
+Rozee.pk
+Telenor Pakistan
+Jazz
+Zong
+Ufone
+PTCL
+Nayatel
+Easypaisa
+JazzCash
+NayaPay
+SadaPay
+Finja
+Abhi
+Bazaar Technologies
+Sastaticket
+Markaz
+Dastgyr
+Retailo
+Tajir
+Cheetay
+Truck It In
+Kuickpay
+1LINK
+Habib Bank Limited
+United Bank Limited
+MCB Bank
+Allied Bank
+Bank Alfalah
+Meezan Bank
+Askari Bank
+Faysal Bank
+Standard Chartered Pakistan
+Bank of Punjab
+National Bank of Pakistan
+State Bank of Pakistan
+Engro Corporation
+Engro Fertilizers
+Fauji Fertilizer
+Fauji Foundation
+Lucky Cement
+DG Khan Cement
+Maple Leaf Cement
+Pakistan State Oil
+Pakistan Petroleum
+Oil and Gas Development Company
+K-Electric
+WAPDA
+Pak Suzuki
+Indus Motor
+Honda Atlas
+Nestle Pakistan
+Unilever Pakistan
+Procter & Gamble Pakistan
+Colgate-Palmolive Pakistan
+PepsiCo Pakistan
+Coca-Cola Pakistan
+Shell Pakistan
+Pakistan Tobacco Company
+Philip Morris Pakistan
+Packages Limited
+Interloop
+Nishat Mills
+Gul Ahmed
+Sapphire Textile
+Khaadi
+Sana Safinaz
+Outfitters
+Daraz Group
+Pakistan International Airlines
+Airblue
+SereneAir
+Aga Khan University Hospital
+Shaukat Khanum
+Indus Hospital
+Dow University
+Getz Pharma
+Searle Pakistan
+Hilton Pharma
+Sami Pharmaceuticals
+Abbott Pakistan
+Pfizer Pakistan
+GSK Pakistan
+Microsoft Pakistan
+Google Pakistan
+Oracle Pakistan
+SAP Pakistan
+IBM Pakistan
+Cisco Pakistan
+Huawei Pakistan
+PwC Pakistan
+Deloitte Pakistan
+EY Pakistan
+KPMG Pakistan
+A.F. Ferguson
+Dawlance
+Haier Pakistan
+PEL
+Orient
+Master Tiles
+Packages Mall
+Imtiaz
+Al-Fatah
+Naheed
+Hum Network
+Geo TV
+ARY Digital
+Express Media
+Dawn Media
+Jang Group
+Lums
+NUST
+FAST NUCES
+IBA Karachi
+GIKI
+COMSATS
+Bahria University

@@ -1,0 +1,103 @@
+# Saudi Arabia: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+Saudi Aramco
+SABIC
+STC
+Mobily
+Zain KSA
+Saudi Electricity Company
+Ma'aden
+Almarai
+Savola
+Al Rajhi Bank
+Saudi National Bank
+Riyad Bank
+Banque Saudi Fransi
+Alinma Bank
+Bank Albilad
+Saudi Awwal Bank
+Tadawul
+Saudi Arabian Airlines
+Saudia
+flynas
+flyadeal
+Riyadh Air
+Saudi Ground Services
+Public Investment Fund
+NEOM
+The Red Sea Global
+ROSHN
+Diriyah Gate
+Qiddiya
+Savvy Games Group
+Saudi Electronics & Information Technologies
+Elm
+Thiqah
+Tahakom
+SDAIA
+Humain
+Lean Technologies
+Tabby KSA
+Tamara
+HungerStation
+Jahez
+Ninja KSA
+Noon KSA
+Salla
+Zid
+Foodics
+Unifonic
+Mrsool
+Careem KSA
+Nana
+Sary
+Lucidya
+Wasla
+Moyasar
+Geidea
+STC Pay
+Barq
+Hala
+Saudi Telecom Solutions
+Microsoft Saudi Arabia
+Google Saudi Arabia
+Amazon Saudi Arabia
+Oracle Saudi Arabia
+SAP Saudi Arabia
+IBM Saudi Arabia
+Cisco Saudi Arabia
+Huawei Saudi Arabia
+Dell Saudi Arabia
+PwC Saudi Arabia
+Deloitte Saudi Arabia
+EY Saudi Arabia
+KPMG Saudi Arabia
+McKinsey Saudi Arabia
+BCG Saudi Arabia
+Accenture Saudi Arabia
+Capgemini Saudi Arabia
+Saudi Binladin Group
+El Seif Engineering
+Nesma
+Al Fozan
+Olayan
+Jarir Bookstore
+Extra Stores
+Panda Retail
+Othaim
+BinDawood
+Tamimi Markets
+Dr Sulaiman Al Habib
+Almoosa Health
+King Faisal Specialist Hospital
+King Fahd Medical City
+Saudi German Hospital
+Dallah Healthcare
+National Commercial Bank
+Ministry of Health Saudi Arabia
+Saudi Ministry of Education
+KAUST
+King Saud University
+KFUPM
+Alfaisal University
+Princess Nourah University

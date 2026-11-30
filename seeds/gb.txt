@@ -1,0 +1,173 @@
+# United Kingdom: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+Revolut
+Monzo
+Starling Bank
+Wise
+Checkout.com
+GoCardless
+Zopa
+OakNorth
+ClearBank
+Railsr
+Thought Machine
+Cazoo
+Deliveroo
+Just Eat Takeaway
+Ocado
+Octopus Energy
+Bulb
+OVO Energy
+Babylon Health
+Benevolent AI
+DeepMind
+Arm
+Graphcore
+Darktrace
+Sophos
+Improbable
+Ultra Mobile
+Skyscanner
+Farfetch
+ASOS
+Boohoo
+Zoopla
+Rightmove
+Auto Trader
+Moneysupermarket
+Compare the Market
+Admiral
+Aviva
+Legal & General
+Prudential
+Barclays
+HSBC
+Lloyds Banking Group
+NatWest
+Santander UK
+Standard Chartered
+Nationwide
+Schroders
+Aberdeen
+London Stock Exchange Group
+Man Group
+BAE Systems
+Rolls-Royce
+BP
+Shell
+National Grid
+SSE
+Centrica
+Vodafone
+BT Group
+Sky
+ITV
+BBC
+Channel 4
+Reach plc
+Pearson
+RELX
+Experian
+Sage
+Micro Focus
+Softcat
+Computacenter
+Kainos
+Endava
+Capgemini UK
+Accenture UK
+Deloitte UK
+PwC UK
+EY UK
+KPMG UK
+Tesco
+Sainsbury's
+Marks & Spencer
+John Lewis
+Boots
+Unilever
+GSK
+AstraZeneca
+Oxford Nanopore
+Exscientia
+Wayve
+Cera Care
+Pod Point
+Zilch
+Curve
+Cleo
+Tide
+Paddle
+Cleo AI
+Snyk
+Tessian
+Onfido
+Featurespace
+ComplyAdvantage
+Peak AI
+Faculty
+Quantexa
+Marshmallow
+Zego
+Cuvva
+Cazoo Group
+Gymshark
+Depop
+Vinted UK
+Beamery
+Hopin
+Bloomberg London
+Citadel Securities London
+Jane Street London
+Google UK
+Microsoft UK
+Amazon UK
+Meta London
+Apple UK
+Spotify London
+Stripe London
+Palantir UK
+Cloudflare London
+Datadog London
+Elastic UK
+Slack UK
+GitHub UK
+Atlassian UK
+Sky Betting & Gaming
+Bet365
+Flutter Entertainment
+Entain
+Kindred
+Supercell London
+King
+Jagex
+Sports Interactive
+Rockstar North
+Frontier Developments
+Team17
+Sumo Group
+Creative Assembly
+Rebellion
+Ubisoft Reflections
+Playtonic
+Hutch Games
+Space Ape
+Hello Games
+Mind Candy
+Wolfson Microelectronics
+Imagination Technologies
+Raspberry Pi
+Dyson
+JCB
+Jaguar Land Rover
+McLaren
+Aston Martin
+Bentley
+Mini
+Triumph
+Siemens UK
+Bosch UK
+NHS Digital
+GOV.UK Government Digital Service
+Ministry of Defence
+Civil Service

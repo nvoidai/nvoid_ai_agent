@@ -1,0 +1,128 @@
+# Australia: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+Atlassian
+Canva
+Afterpay
+Zip Co
+Airwallex
+Xero
+Employment Hero
+Culture Amp
+SafetyCulture
+Canva Sydney
+Linktree
+Eucalyptus
+Immutable
+Judo Bank
+Tyro Payments
+Block Australia
+Pushpay
+Nearmap
+Seek
+REA Group
+Domain
+Carsales
+Webjet
+Flight Centre
+Wisetech Global
+Altium
+TechnologyOne
+Megaport
+NextDC
+Data#3
+Computershare
+Macquarie Group
+Commonwealth Bank
+Westpac
+NAB
+ANZ
+Suncorp
+IAG
+QBE
+AMP
+Medibank
+Bupa Australia
+Telstra
+Optus
+TPG Telecom
+Foxtel
+Nine Entertainment
+News Corp Australia
+Woolworths Group
+Coles Group
+Wesfarmers
+Bunnings
+Kmart Australia
+Harvey Norman
+JB Hi-Fi
+Qantas
+Virgin Australia
+Toll Group
+Linfox
+Brambles
+BHP
+Rio Tinto
+Fortescue
+Woodside Energy
+Santos
+Origin Energy
+AGL Energy
+Transurban
+Lendlease
+Stockland
+Goodman Group
+CSL
+ResMed
+Cochlear
+Ramsay Health Care
+Sonic Healthcare
+Healius
+Telix Pharmaceuticals
+Nanosonics
+Fisher & Paykel Australia
+Deloitte Australia
+PwC Australia
+EY Australia
+KPMG Australia
+Accenture Australia
+Capgemini Australia
+Google Australia
+Microsoft Australia
+Amazon Australia
+Meta Australia
+Apple Australia
+Salesforce Australia
+Oracle Australia
+SAP Australia
+IBM Australia
+Cisco Australia
+Dell Australia
+Canberra Government
+Australian Public Service
+Defence Australia
+CSIRO
+Services Australia
+Australian Taxation Office
+Department of Health Australia
+University of Sydney
+University of Melbourne
+UNSW
+Monash University
+ANU
+Rokt
+Culture Amp Melbourne
+Tyro
+Zepto Australia
+Mable
+Heaps Normal
+Koala
+Showpo
+Catch Group
+Kogan
+Temple & Webster
+Bapcor
+Lovisa
+Cotton On
+Country Road Group
+Myer
+David Jones

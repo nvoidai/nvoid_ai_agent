@@ -2,8 +2,8 @@
 services:
   redis:
     image: redis:7-alpine
-    # noeviction: Redis must never silently throw jobs away to make room. 1gb holds ~300k jobs; raise it for more.
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "1gb", "--maxmemory-policy", "noeviction"]
+    # noeviction: Redis must never silently throw jobs away to make room. ~5 KB per job (search record + full text): 4gb holds ~800k jobs. Set REDIS_MAXMEMORY for more.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "${REDIS_MAXMEMORY:-4gb}", "--maxmemory-policy", "noeviction"]
     volumes: ["redis-data:/data"]
     restart: unless-stopped
   api:

@@ -1,0 +1,175 @@
+openapi: 3.0.3
+info:
+  title: nvoid jobs agent
+  version: 3.0.0
+  description: |
+    Jobs from company career pages and public job feeds in 10 countries (India, United States, United Kingdom, Canada, Australia,
+    Germany, Singapore, United Arab Emirates, Saudi Arabia, Pakistan), cleaned, de-duplicated and kept fresh. Five endpoints.
+    Every request needs the key: `x-api-key: <key>` (or `Authorization: Bearer <key>`).
+servers:
+  - url: https://agent.nvoidai.com
+security: [{ ApiKey: [] }]
+paths:
+  /agent/crawl:
+    get:
+      summary: Search jobs
+      description: Newest first. With no parameters it returns every job. Pages start at 0.
+      parameters:
+        - { $ref: '#/components/parameters/jobTitle' }
+        - { $ref: '#/components/parameters/location' }
+        - { $ref: '#/components/parameters/jobType' }
+        - { $ref: '#/components/parameters/country' }
+        - { $ref: '#/components/parameters/salary' }
+        - { $ref: '#/components/parameters/companyName' }
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/size' }
+      responses:
+        '200': { description: A page of jobs, content: { application/json: { schema: { $ref: '#/components/schemas/SearchResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /agent/crwal:
+    get:
+      summary: Search jobs (legacy spelling of /agent/crawl, identical)
+      parameters:
+        - { $ref: '#/components/parameters/jobTitle' }
+        - { $ref: '#/components/parameters/location' }
+        - { $ref: '#/components/parameters/jobType' }
+        - { $ref: '#/components/parameters/country' }
+        - { $ref: '#/components/parameters/salary' }
+        - { $ref: '#/components/parameters/companyName' }
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/size' }
+      responses:
+        '200': { description: A page of jobs, content: { application/json: { schema: { $ref: '#/components/schemas/SearchResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /agent/crawl/jobs/{id}:
+    get:
+      summary: One job with its full text
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{16}$' } }
+      responses:
+        '200': { description: The job, content: { application/json: { schema: { $ref: '#/components/schemas/JobDetail' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { description: No such job (closed or removed), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /agent/recommend:
+    get:
+      summary: Jobs that fit what a person wants, best fit first (always live)
+      description: |
+        Send at least one of jobTitle, location, country. Jobs that pay below the minimum salary, or state a notice period shorter than the person's, are left out;
+        jobs that state neither are kept and rank lower. Call again with `since` = the `asOf` of the previous answer to get only the jobs found since then.
+      parameters:
+        - { $ref: '#/components/parameters/jobTitle' }
+        - { $ref: '#/components/parameters/location' }
+        - { $ref: '#/components/parameters/country' }
+        - { $ref: '#/components/parameters/jobType' }
+        - { $ref: '#/components/parameters/salary' }
+        - { name: noticePeriod, in: query, schema: { type: string }, example: 30 days, description: 'The person''s notice period: "30", "30 days", "2 months", "immediate".' }
+        - { name: since, in: query, schema: { type: string }, description: 'ISO date-time (the asOf of your last call) or epoch ms: only jobs found after it.' }
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/size' }
+      responses:
+        '200': { description: Ranked jobs, content: { application/json: { schema: { $ref: '#/components/schemas/Recommendation' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /agent/stats:
+    get:
+      summary: Health, connections, what is stored and where it came from
+      responses:
+        '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/Stats' } } } }
+        '503': { description: Redis is down }
+components:
+  securitySchemes:
+    ApiKey: { type: apiKey, in: header, name: x-api-key }
+  parameters:
+    jobTitle: { name: jobTitle, in: query, schema: { type: string }, description: 'Job title or role: "java developer", "nurse". Synonyms work ("engineer" = "developer"). A place inside the title ("java developer in pune") is understood.' }
+    location: { name: location, in: query, schema: { type: string }, description: 'A city, a state / province / region, or a country: "Austin", "Texas", "TX" (with country), "Bavaria", "Maharashtra", "Dubai", "Remote".' }
+    jobType: { name: jobType, in: query, schema: { type: string, enum: [full-time, part-time, contract, internship, freelance, temporary, remote, hybrid, onsite] } }
+    country: { name: country, in: query, schema: { type: string }, description: 'IN US GB CA AU DE SG AE SA PK (the 2-letter code or the name).' }
+    salary: { name: salary, in: query, schema: { type: string }, example: '100000-150000', description: 'ANNUAL pay, in the currency of the country (needs country). "100000-150000", "100000+", "-150000", "120k-150k". India also "10-20" = 10-20 lakh a year. A job matches when its pay range overlaps.' }
+    companyName: { name: companyName, in: query, schema: { type: string }, description: 'Company; "tata" finds Tata Consultancy, Tata Motors ...' }
+    page: { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 }, description: 'First page is 0.' }
+    size: { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+  responses:
+    BadRequest: { description: Invalid parameter, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthorized: { description: Missing or wrong key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    RateLimited: { description: Too many requests, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error:
+      type: object
+      properties: { error: { type: object, properties: { code: { type: string, example: invalid_size }, message: { type: string } } } }
+    Salary:
+      type: object
+      nullable: true
+      description: Always annual, in the currency the posting uses (INR, USD, GBP, CAD, AUD, EUR, SGD, AED, SAR, PKR).
+      properties: { min: { type: integer }, max: { type: integer }, currency: { type: string }, period: { type: string, enum: [year] }, label: { type: string, example: '₹12–18 LPA' } }
+    Job:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        company: { type: string, nullable: true }
+        location:
+          type: object
+          properties: { raw: { type: string }, city: { type: string, nullable: true }, state: { type: string, nullable: true }, country: { type: string, nullable: true, example: IN }, countryName: { type: string, nullable: true } }
+        remote: { type: boolean }
+        workMode: { type: string, nullable: true, enum: [remote, hybrid, onsite] }
+        jobType: { type: string, nullable: true, enum: [full-time, part-time, contract, internship, freelance, temporary] }
+        level: { type: string, nullable: true, enum: [fresher, junior, mid, senior, lead, manager] }
+        experience: { type: object, nullable: true, properties: { min: { type: integer }, max: { type: integer } } }
+        salary: { $ref: '#/components/schemas/Salary' }
+        skills: { type: array, items: { type: string } }
+        summary: { type: string, maxLength: 240 }
+        postedAt: { type: string, format: date-time, nullable: true }
+        firstSeen: { type: string, format: date-time }
+        validThrough: { type: string, format: date-time, nullable: true }
+        source: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        url: { type: string, description: The posting on the employer's own page }
+        applyUrl: { type: string }
+        noticePeriodDays: { type: integer, nullable: true, description: 'Longest notice period the posting accepts, in days (0 = immediate joiners); null when not stated' }
+    JobDetail:
+      allOf:
+        - { $ref: '#/components/schemas/Job' }
+        - { type: object, properties: { description: { type: string, nullable: true, description: Clean plain text, quality: { type: integer, minimum: 0, maximum: 100 } } } }
+    SearchResult:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+        hasNext: { type: boolean }
+        hasPrev: { type: boolean }
+        jobs: { type: array, items: { $ref: '#/components/schemas/Job' } }
+        meta: { type: object, properties: { query: { type: object }, notes: { type: array, items: { type: string } }, crawlQueued: { type: boolean }, tookMs: { type: integer } } }
+    Fit:
+      type: object
+      properties:
+        score: { type: integer, minimum: 0, maximum: 100 }
+        reasons: { type: array, items: { type: string } }
+        title: { type: string, enum: [exact, related, none] }
+        location: { type: string, enum: [exact, nearby, region, country, remote, any, none] }
+        salary: { type: string, enum: [in-range, above, unknown, none] }
+        notice: { type: string, enum: [accepted, unknown, none] }
+    Recommendation:
+      type: object
+      properties:
+        asOf: { type: string, format: date-time, description: Keep it and send it back as `since` next time }
+        page: { type: integer }
+        size: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+        hasNext: { type: boolean }
+        hasPrev: { type: boolean }
+        newSinceLastCall: { type: integer, nullable: true }
+        jobs: { type: array, items: { allOf: [{ $ref: '#/components/schemas/Job' }, { type: object, properties: { match: { $ref: '#/components/schemas/Fit' } } }] } }
+        meta: { type: object, properties: { preferences: { type: object }, candidates: { type: integer }, truncated: { type: boolean }, excluded: { type: object, properties: { salaryBelowRange: { type: integer }, noticeNotAccepted: { type: integer } } }, notes: { type: array, items: { type: string } }, tookMs: { type: integer } } }
+    Stats:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        service: { type: object }
+        connection: { type: object, description: 'redis: ok, latency, version, memory. worker: alive, last heartbeat, tasks running / queued / due, last successful crawl' }
+        totals: { type: object, description: 'jobs, posted in the last 24h / 7d / 30d, countries covered, sources' }
+        countries: { type: array, items: { type: object, description: 'code, name, jobs, target, percentOfTarget, postedLast24h, withSalary, statesWithJobs / statesCatalogued, citiesWithJobs / citiesCatalogued' } }
+        sources: { type: array, items: { type: object, description: 'id, name, type, jobs, lastRun' } }
+        quality: { type: object, description: 'duplicates removed and jobs rejected (stale, outside the countries, scams, low quality)' }

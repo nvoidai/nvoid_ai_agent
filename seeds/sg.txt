@@ -1,0 +1,108 @@
+# Singapore: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+Grab
+Sea Limited
+Shopee
+Garena
+Lazada
+Gojek Singapore
+Razer
+Carousell
+PropertyGuru
+Nium
+Advance Intelligence Group
+Airwallex Singapore
+Thunes
+Coda Payments
+Aspire
+Funding Societies
+Endowus
+StashAway
+Syfe
+Atome
+ShopBack
+Ninja Van
+Lalamove Singapore
+Pico
+Zilingo
+Trax
+Patsnap
+Bigo
+Bytedance Singapore
+TikTok Singapore
+Shopee Singapore
+Tencent Singapore
+Alibaba Singapore
+Google Singapore
+Microsoft Singapore
+Amazon Singapore
+Meta Singapore
+Apple Singapore
+Stripe Singapore
+Visa Singapore
+Mastercard Singapore
+PayPal Singapore
+Salesforce Singapore
+Oracle Singapore
+SAP Singapore
+IBM Singapore
+Cisco Singapore
+Dell Singapore
+DBS Bank
+OCBC
+UOB
+Standard Chartered Singapore
+HSBC Singapore
+Citi Singapore
+JPMorgan Singapore
+Goldman Sachs Singapore
+Morgan Stanley Singapore
+Temasek
+GIC
+Singapore Airlines
+Changi Airport Group
+PSA International
+Singtel
+StarHub
+M1
+CapitaLand
+Keppel
+Sembcorp
+Wilmar International
+Olam
+Genting Singapore
+Marina Bay Sands
+Resorts World Sentosa
+GovTech Singapore
+DSTA
+A*STAR
+NUS
+NTU
+SMU
+Deloitte Singapore
+PwC Singapore
+EY Singapore
+KPMG Singapore
+Accenture Singapore
+Capgemini Singapore
+Thoughtworks Singapore
+GoTo Group
+Tokopedia Singapore
+Traveloka Singapore
+Klook Singapore
+Trip.com Singapore
+Agoda
+Foodpanda Singapore
+Deliveroo Singapore
+Bytedance
+Lazada Singapore
+99 Group
+Ola Singapore
+ComfortDelGro
+Gogoro Singapore
+Zenith
+Cheers Singapore
+FairPrice
+Sheng Siong
+Dairy Farm Singapore
+Wing Tai

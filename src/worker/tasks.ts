@@ -16,7 +16,9 @@ export interface Outcome { found: number; added: number; status: string; nextMs:
 const jitter = (ms: number) => Math.round(ms * (0.9 + Math.random() * 0.2));
 
 // ---------- task ids:  board|<company key>  feed|<source>  skill|<source>|<skill>|<geo>  discover|<cc|domains|web>  seed|  sweep|  ondemand|<hash>
-const geoIds = (src: Source): { cc?: string; id: string }[] => src.countries ? src.countries.map((cc) => ({ cc, id: `cc:${cc}` })) : [{ id: "all" }];
+// A source that only covers a country outside FOCUS_COUNTRIES is not worth a single request: those jobs would be rejected anyway.
+const inFocus = (cc: string) => !config.focusCountries.length || config.focusCountries.includes(cc);
+const geoIds = (src: Source): { cc?: string; id: string }[] => src.countries ? src.countries.filter(inFocus).map((cc) => ({ cc, id: `cc:${cc}` })) : [{ id: "all" }];
 
 export function matrixTaskIds(): string[] {
   const out: string[] = [];
@@ -25,9 +27,10 @@ export function matrixTaskIds(): string[] {
     if (!src.search) continue;
     if (src.id === "web") continue; // handled below: opt-in
     for (const g of geoIds(src)) for (const s of skills) out.push(`skill|${src.id}|${s}|${g.id}`);
-    if (src.cityLevel) for (const cc of src.countries ?? []) for (const city of CITIES.filter((c) => c.cc === cc && !c.minor).slice(0, 12)) for (const s of skills.slice(0, config.matrixCitySkills)) out.push(`skill|${src.id}|${s}|${city.id}`);
+    // `deep` = a national job API with no bulk export (Germany's Bundesagentur): every skill x EVERY catalogued city, so the whole country is walked in slices
+    if (src.cityLevel) for (const cc of (src.countries ?? []).filter(inFocus)) for (const city of CITIES.filter((c) => c.cc === cc && (src.deep || !c.minor)).slice(0, src.deep ? 1000 : 12)) for (const s of src.deep ? skills : skills.slice(0, config.matrixCitySkills)) out.push(`skill|${src.id}|${s}|${city.id}`);
   }
-  if (config.webSearch) for (const cc of ["IN", "AE", "SA", "PK", "AU", "US", "GB", "CA"]) for (const city of CITIES.filter((c) => c.cc === cc && !c.minor).slice(0, 6)) for (const s of skills.slice(0, config.matrixCitySkills)) out.push(`skill|web|${s}|${city.id}`);
+  if (config.webSearch) for (const cc of ["IN", "AE", "SA", "PK", "AU", "US", "GB", "CA"].filter(inFocus)) for (const city of CITIES.filter((c) => c.cc === cc && !c.minor).slice(0, 6)) for (const s of skills.slice(0, config.matrixCitySkills)) out.push(`skill|web|${s}|${city.id}`);
   return out;
 }
 

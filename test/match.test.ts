@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 let proc: ChildProcess | undefined;
 const url = process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6395/0";
 if (!process.env.TEST_REDIS_URL) { proc = spawn("redis-server", ["--port", "6395", "--save", "", "--appendonly", "no"], { stdio: "ignore" }); await new Promise((r) => setTimeout(r, 600)); }
-Object.assign(process.env, { REDIS_URL: url, REDIS_PREFIX: "nvmatch", API_KEY: "key", QUERY_CACHE_SECONDS: "1", NODE_ENV: "test" });
+Object.assign(process.env, { FOCUS_COUNTRIES: "", REDIS_URL: url, REDIS_PREFIX: "nvmatch", API_KEY: "key", QUERY_CACHE_SECONDS: "1", NODE_ENV: "test" });
 const { redis, deleteByPrefix } = await import("../src/redis.js");
 const { upsertJobs } = await import("../src/store.js");
 const { createApp } = await import("../src/app.js");

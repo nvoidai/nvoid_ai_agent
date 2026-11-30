@@ -1,0 +1,123 @@
+# United Arab Emirates: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+Careem
+Noon
+Talabat
+Kitopi
+Tabby
+Tamara UAE
+Property Finder
+Bayut
+Dubizzle
+Fetchr
+Swvl
+Mashreq
+Emirates NBD
+First Abu Dhabi Bank
+Abu Dhabi Commercial Bank
+Dubai Islamic Bank
+RAKBANK
+Emirates
+Etihad Airways
+flydubai
+Air Arabia
+Dubai Airports
+DP World
+Emaar Properties
+Aldar
+Nakheel
+DAMAC
+Majid Al Futtaim
+Al-Futtaim
+Landmark Group
+Lulu Group
+Dubai Holding
+ADNOC
+Mubadala
+ADQ
+G42
+Presight
+Core42
+MBZUAI
+Masdar
+TAQA
+DEWA
+Etisalat
+e&
+du Telecom
+Microsoft UAE
+Google UAE
+Amazon UAE
+Oracle UAE
+SAP UAE
+IBM UAE
+Cisco UAE
+Dell UAE
+Huawei UAE
+Salesforce UAE
+Visa UAE
+Mastercard UAE
+PwC Middle East
+Deloitte Middle East
+EY Middle East
+KPMG Middle East
+McKinsey Middle East
+BCG Middle East
+Accenture Middle East
+Capgemini Middle East
+Emirates Group
+Jumeirah
+Atlantis The Palm
+Rotana
+Address Hotels
+Marriott UAE
+Hilton UAE
+Hyatt UAE
+Accor UAE
+Shurooq
+Dubai Municipality
+Dubai Police
+Dubai Health Authority
+Cleveland Clinic Abu Dhabi
+Mediclinic
+NMC Health
+Aster DM Healthcare
+Burjeel
+Danube Group
+Sharaf DG
+Jumbo Electronics
+Apparel Group
+Chalhoub Group
+Alshaya
+Emirates Global Aluminium
+Dubal
+Dubai Duty Free
+Dnata
+Tawazun
+EDGE Group
+Strata
+Yahsat
+Space42
+Airbus Dubai
+Boeing UAE
+Expo City Dubai
+Dubai Silicon Oasis
+Dubai Internet City
+DIFC
+ADGM
+Sarwa
+Wio Bank
+Liv Bank
+Beyon
+Ziina
+Vezeeta UAE
+Anghami
+Bayzat
+Zywave UAE
+Sewa
+Justlife
+Urban Company UAE
+Namshi
+Ounass
+Sivvi
+Level Shoes

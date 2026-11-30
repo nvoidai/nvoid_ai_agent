@@ -1,0 +1,295 @@
+# United States: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+Google
+Microsoft
+Amazon
+Meta
+Netflix
+Salesforce
+Oracle
+Adobe
+Intuit
+Cisco
+IBM
+Intel
+NVIDIA
+AMD
+Qualcomm
+VMware
+ServiceNow
+Workday
+Snowflake
+Databricks
+Palantir
+Uber
+Lyft
+Airbnb
+DoorDash
+Instacart
+Stripe
+Block
+PayPal
+Coinbase
+Robinhood
+Plaid
+Brex
+Ramp
+Chime
+SoFi
+Affirm
+Toast
+Figma
+Notion
+Discord
+Reddit
+Pinterest
+Snap
+Dropbox
+Box
+Zoom
+Twilio
+Okta
+Datadog
+MongoDB
+Elastic
+Confluent
+HashiCorp
+GitLab
+GitHub
+Cloudflare
+Fastly
+Asana
+Airtable
+Zapier
+HubSpot
+Zendesk
+Squarespace
+Etsy
+eBay
+Wayfair
+Chewy
+Peloton
+Roblox
+Unity
+Electronic Arts
+Activision Blizzard
+Zynga
+Scale AI
+OpenAI
+Anthropic
+Hugging Face
+Cruise
+Waymo
+Aurora
+Anduril
+SpaceX
+Rivian
+Lucid Motors
+Tesla
+Oscar Health
+Flatiron Health
+Tempus
+Ro
+Hims & Hers
+Teladoc
+Epic Systems
+Goldman Sachs
+JPMorgan Chase
+Morgan Stanley
+Capital One
+Fidelity Investments
+Vanguard
+BlackRock
+Citadel
+Jane Street
+Two Sigma
+Bridgewater
+Target
+Walmart
+Home Depot
+Lowe's
+Costco
+Nike
+Starbucks
+Disney
+Warner Bros Discovery
+Spotify
+Pandora
+Roku
+Hulu
+Lockheed Martin
+Boeing
+Raytheon
+Northrop Grumman
+General Dynamics
+GE Aerospace
+Honeywell
+3M
+Caterpillar
+John Deere
+Ford
+General Motors
+Stellantis
+Cummins
+Medtronic
+Abbott
+Johnson & Johnson
+Pfizer
+Moderna
+Merck
+Eli Lilly
+Amgen
+Gilead
+Regeneron
+Illumina
+Thermo Fisher
+UnitedHealth Group
+CVS Health
+Cigna
+Elevance Health
+Kaiser Permanente
+Mayo Clinic
+Verizon
+AT&T
+T-Mobile
+Comcast
+Charter
+Dell Technologies
+HP
+HPE
+NetApp
+Pure Storage
+Nutanix
+Palo Alto Networks
+CrowdStrike
+Zscaler
+SentinelOne
+Fortinet
+Splunk
+New Relic
+PagerDuty
+Sumo Logic
+Dynatrace
+Rubrik
+Cohesity
+Veeva
+Procore
+Gusto
+Rippling
+Deel
+Carta
+Mercury
+Bill.com
+Navan
+Expensify
+Docusign
+Smartsheet
+Qualtrics
+Medallia
+Sprout Social
+Yext
+Braze
+Amplitude
+Mixpanel
+Segment
+LaunchDarkly
+Vercel
+Netlify
+Supabase
+PlanetScale
+Retool
+Webflow
+Miro
+Loom
+Calendly
+Grammarly
+Duolingo
+Coursera
+Udemy
+Khan Academy
+Chegg
+Instructure
+Kaplan
+Pearson
+Zillow
+Redfin
+Opendoor
+Compass
+Realtor.com
+CoStar
+Carvana
+Vroom
+CarMax
+Turo
+Getaround
+Expedia
+Tripadvisor
+Booking
+Sabre
+Hilton
+Marriott
+Hyatt
+Delta Air Lines
+United Airlines
+American Airlines
+Southwest Airlines
+JetBlue
+FedEx
+UPS
+XPO
+Flexport
+Convoy
+Samsara
+Motive
+Verkada
+Flock Safety
+Lattice
+Culture Amp
+Greenhouse
+Lever
+Ashby
+SmartRecruiters
+Indeed
+Glassdoor
+ZipRecruiter
+Upwork
+Fiverr
+TaskRabbit
+Thumbtack
+Angi
+Yelp
+Nextdoor
+Bumble
+Match Group
+Grindr
+Strava
+Whoop
+Oura
+Fitbit
+Garmin
+GoPro
+Sonos
+Logitech
+Apple
+Amazon Web Services
+Microsoft Azure
+Google Cloud
+Meta Reality Labs
+Cerebras
+SambaNova
+Groq
+Lambda
+CoreWeave
+Mistral AI
+Perplexity
+Character.AI
+Runway
+Midjourney
+Stability AI
+Jasper
+Glean
+Harvey
+Ramp Financial
+Anysphere
+Cognition
+Replit

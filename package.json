@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Crawls public jobs worldwide into Redis and serves them through one API: /agent/crawl",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "ROLE=all tsx watch src/index.ts",
     "build": "tsc",
@@ -18,7 +20,7 @@
     "status": "tsx src/cli.ts status",
     "unresolved": "tsx src/cli.ts unresolved",
     "search": "tsx src/cli.ts search",
-    "test": "tsx test/e2e.test.ts && tsx test/sources.test.ts && tsx test/match.test.ts",
+    "test": "tsx test/normalize.test.ts && tsx test/pipeline.test.ts && tsx test/api.test.ts && tsx test/sources.test.ts",
     "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {

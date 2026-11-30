@@ -1,0 +1,158 @@
+# Germany: employers the crawler probes for a public job board (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Recruitee, Workday ...). Names only; add "Name | https://careers.example.com" for a company with its own career page.
+# A company with no public board costs nothing: it is re-checked once a month. More real employers = more jobs; this is the main way the pool grows.
+SAP
+Siemens
+Bosch
+BMW Group
+Mercedes-Benz
+Volkswagen
+Audi
+Porsche
+Continental
+ZF Friedrichshafen
+Schaeffler
+Infineon
+Deutsche Telekom
+T-Systems
+Allianz
+Munich Re
+Deutsche Bank
+Commerzbank
+DZ Bank
+KfW
+N26
+Trade Republic
+Scalable Capital
+Raisin
+Solaris
+Mambu
+Mollie Germany
+Zalando
+Delivery Hero
+HelloFresh
+Flixbus
+Trivago
+Auto1 Group
+Celonis
+Personio
+Contentful
+Taxfix
+Tier Mobility
+Lilium
+Volocopter
+Isar Aerospace
+Helsing
+Parloa
+Aleph Alpha
+DeepL
+Merantix
+Sana Labs Berlin
+Babbel
+GetYourGuide
+Omio
+Wefox
+Clark
+Heyflow
+SumUp Germany
+Adyen Germany
+Stripe Germany
+Google Germany
+Microsoft Germany
+Amazon Germany
+Meta Germany
+Apple Germany
+Salesforce Germany
+Oracle Germany
+IBM Germany
+Cisco Germany
+Dell Germany
+HPE Germany
+Capgemini Germany
+Accenture Germany
+Deloitte Germany
+PwC Germany
+EY Germany
+KPMG Germany
+McKinsey Germany
+BCG Germany
+Roland Berger
+Fraunhofer
+Max Planck
+DLR
+Bayer
+BASF
+Merck KGaA
+Boehringer Ingelheim
+Fresenius
+Siemens Healthineers
+Carl Zeiss
+Trumpf
+Kuka
+Festo
+Wacker Chemie
+Evonik
+Henkel
+Beiersdorf
+adidas
+Puma
+Hugo Boss
+Lufthansa
+Deutsche Bahn
+DHL
+Deutsche Post
+Rewe Group
+Edeka
+Aldi
+Lidl
+Schwarz Group
+Otto Group
+Bertelsmann
+Axel Springer
+ProSiebenSat.1
+RTL Germany
+E.ON
+RWE
+EnBW
+Vattenfall Germany
+Enercon
+Vestas Germany
+Nordex
+Siemens Energy
+Siemens Gamesa
+Rheinmetall
+Hensoldt
+Airbus Germany
+MTU Aero Engines
+Lilium Munich
+Rocket Internet
+Check24
+Idealo
+Immowelt
+ImmoScout24
+Scout24
+Xing
+Kununu
+StepStone Germany
+Zeiss Digital
+Datev
+Software AG
+Nemetschek
+TeamViewer
+Teamviewer Goeppingen
+Dynatrace Linz
+SUSE
+Mendix Germany
+Zendesk Berlin
+Spotify Berlin
+Zalando Berlin
+SoundCloud
+Native Instruments
+Ableton
+Wooga
+Gameduell
+InnoGames
+Crytek
+Yager
+Travian Games
+Bigpoint
+Goodgame Studios

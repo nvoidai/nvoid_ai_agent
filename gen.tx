@@ -1,0 +1,3 @@
+
+npm run stats (get listing)
+npm run crawl -- --force (crwal get jobs)
