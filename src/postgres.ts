@@ -171,6 +171,13 @@ export async function backfillRedisJobs(batchSize = 500): Promise<{ scanned: num
   return { scanned, written };
 }
 
+/** Keep the PostgreSQL mirror aligned when Redis expires or closes a job. */
+export async function deletePostgresJob(id: string): Promise<boolean> {
+  if (!pool) return false;
+  const result = await pool.query("DELETE FROM medusa.agent_jobs WHERE id = $1", [id]);
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function closePostgres(): Promise<void> {
   if (pool) await pool.end();
 }
