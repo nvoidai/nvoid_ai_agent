@@ -33,7 +33,10 @@ CREATE TABLE IF NOT EXISTS monalisa.agent_jobs (
 
 ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
 ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS quality SMALLINT NOT NULL DEFAULT 0;
-ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+UPDATE monalisa.agent_jobs SET last_seen_at = COALESCE(first_seen, NOW()) WHERE last_seen_at IS NULL;
+ALTER TABLE monalisa.agent_jobs ALTER COLUMN last_seen_at SET DEFAULT NOW();
+ALTER TABLE monalisa.agent_jobs ALTER COLUMN last_seen_at SET NOT NULL;
 ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
 ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS content_hash TEXT;
 ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS board_key TEXT;
@@ -44,17 +47,3 @@ ALTER TABLE monalisa.agent_jobs ALTER COLUMN level TYPE TEXT USING level::text;
 
 UPDATE monalisa.agent_jobs SET last_seen_at = COALESCE(first_seen, NOW());
 
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_title_lower ON monalisa.agent_jobs (LOWER(title));
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_title_fts ON monalisa.agent_jobs USING GIN (to_tsvector('simple', COALESCE(title,'')));
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_company_lower ON monalisa.agent_jobs (LOWER(company));
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_country ON monalisa.agent_jobs ((location->>'country'));
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_city_lower ON monalisa.agent_jobs (LOWER(location->>'city'));
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_job_type ON monalisa.agent_jobs (job_type);
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_first_seen ON monalisa.agent_jobs (first_seen DESC);
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_sort ON monalisa.agent_jobs (COALESCE(posted_at, first_seen) DESC, first_seen DESC, id);
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_last_seen ON monalisa.agent_jobs (last_seen_at);
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_source_id ON monalisa.agent_jobs ((source->>'id'));
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_board_key ON monalisa.agent_jobs (board_key);
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_dedupe_key ON monalisa.agent_jobs (dedupe_key);
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_skills_gin ON monalisa.agent_jobs USING GIN (skills);
-CREATE INDEX IF NOT EXISTS idx_agent_jobs_remote_countries_gin ON monalisa.agent_jobs USING GIN (remote_countries);
