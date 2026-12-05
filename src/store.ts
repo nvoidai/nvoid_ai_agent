@@ -3,7 +3,7 @@ import type { ChainableCommander } from "ioredis";
 import { config } from "./config.js";
 import { buildJob, isRejected } from "./indexing.js";
 import { k, redis } from "./redis.js";
-import { upsertPostgresJobs } from "./postgres.js";
+import { deletePostgresJob, upsertPostgresJobs } from "./postgres.js";
 import type { RawJob, SourceRef, StoredJob } from "./types.js";
 
 /** Redis layout (all keys prefixed, see k()):
@@ -119,6 +119,7 @@ export async function removeJob(id: string, opts: { keepCompanySet?: boolean } =
   }
   p.del(k("job", id)).hdel(k("jh"), id);
   await p.exec();
+  await deletePostgresJob(id);
   return !!j;
 }
 
