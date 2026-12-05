@@ -397,7 +397,12 @@ export async function verifyRedisPostgres(batchSize = 1000) {
     const found = await pool.query("SELECT id FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])", [ids]);
     const dbIds = new Set(found.rows.map(row => row.id));
     for (let i = 0; i < ids.length; i++) {
-      if (!records[i]) missingRecords++;
+      let validRecord = false;
+      try {
+        const job = records[i] ? JSON.parse(records[i]) as StoredJob : null;
+        validRecord = !!job && job.id === ids[i] && !!job.title && !!job.location && !!job.source && !!job.url;
+      } catch { validRecord = false; }
+      if (!validRecord) missingRecords++;
       if (!dbIds.has(ids[i])) missingRows++;
     }
     redisJobKeys += ids.length;
