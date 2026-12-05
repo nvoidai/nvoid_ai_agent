@@ -91,7 +91,7 @@ export async function upsertPostgresJobs(jobs: StoredJob[]): Promise<number> {
 
   for (let offset = 0; offset < jobs.length; offset += batchSize) {
     const batch = jobs.slice(offset, offset + batchSize);
-    const values: unknown[] = [];
+    const values: any[] = [];
 
     const rows = batch.map((job) => {
       const row = toAgentJobRow(job);
