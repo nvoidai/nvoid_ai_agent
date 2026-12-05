@@ -311,13 +311,14 @@ export async function backfillRedisJobs(batchSize = 500): Promise<{
   if (!pool) throw new Error("PostgreSQL is disabled. Configure NVOID_JOBS_DATABASE_URL before running db:backfill.");
   await assertPostgresReady();
   let cursor = "0", scanned = 0, loaded = 0, written = 0, missingRecords = 0, missingDescriptions = 0;
+  const jobPrefix = k("job", "");
   do {
-    const [nextCursor, members] = await redis.zscan(k("z", "all"), cursor, "COUNT", batchSize);
+    const [nextCursor, keys] = await redis.scan(cursor, "MATCH", k("job", "*"), "COUNT", batchSize);
     cursor = nextCursor;
-    const ids = members.filter((_value, index) => index % 2 === 0);
-    if (!ids.length) continue;
-    const records = await redis.mget(ids.map(id => k("job", id)));
-    const hashes = await redis.hmget(k("jh"), ...ids);
+    if (!keys.length) continue;
+    const ids = keys.map(key => key.startsWith(jobPrefix) ? key.slice(jobPrefix.length) : "").filter(Boolean);
+    const records = await redis.mget(keys);
+    const hashes = ids.length ? await redis.hmget(k("jh"), ...ids) : [];
     const descriptions = await Promise.all(ids.map(async id => {
       const buffer = await redis.getBuffer(k("jd", id));
       if (!buffer) return "";
@@ -341,7 +342,7 @@ export async function backfillRedisJobs(batchSize = 500): Promise<{
     }
     scanned += ids.length;
     if (scanned > 0 && scanned % 10_000 < ids.length) {
-      console.log(`PostgreSQL backfill: scanned ${scanned.toLocaleString()} Redis IDs; loaded ${loaded.toLocaleString()}; wrote ${written.toLocaleString()}; missing records ${missingRecords.toLocaleString()}; missing descriptions ${missingDescriptions.toLocaleString()}`);
+      console.log(`PostgreSQL backfill: scanned ${scanned.toLocaleString()} Redis job keys; loaded ${loaded.toLocaleString()}; wrote ${written.toLocaleString()}; missing records ${missingRecords.toLocaleString()}; missing descriptions ${missingDescriptions.toLocaleString()}`);
     }
   } while (cursor !== "0");
   return { scanned, loaded, written, missingRecords, missingDescriptions };
@@ -351,35 +352,67 @@ export async function verifyRedisPostgres(batchSize = 1000) {
   if (!pool) throw new Error("PostgreSQL is disabled.");
   await assertPostgresReady();
   const indexed = await redis.zcard(k("z", "all"));
-  let cursor = "0", scanned = 0, missingRecords = 0, missingRows = 0, missingDescriptions = 0;
+  const jobPrefix = k("job", "");
+  const descriptionPrefix = k("jd", "");
+  let jobCursor = "0", descriptionCursor = "0", indexCursor = "0";
+  let redisJobKeys = 0, redisDescriptionKeys = 0, redisIndexIdsScanned = 0;
+  let missingRecords = 0, missingRows = 0, missingDescriptions = 0;
+
+  // Verify every persisted job:* record, not just members currently present in z:all.
   do {
-    const [nextCursor, members] = await redis.zscan(k("z", "all"), cursor, "COUNT", batchSize);
-    cursor = nextCursor;
-    const ids = members.filter((_value, index) => index % 2 === 0);
-    if (!ids.length) continue;
-    const records = await redis.mget(ids.map(id => k("job", id)));
-    const descriptions = await Promise.all(ids.map(id => redis.exists(k("jd", id))));
-    const found = await pool.query("SELECT id, description FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])", [ids]);
-    const byId = new Map<string, any>(found.rows.map(row => [row.id, row]));
+    const [next, keys] = await redis.scan(jobCursor, "MATCH", k("job", "*"), "COUNT", batchSize);
+    jobCursor = next;
+    if (!keys.length) continue;
+    const ids = keys.map(key => key.startsWith(jobPrefix) ? key.slice(jobPrefix.length) : "").filter(Boolean);
+    const records = await redis.mget(keys);
+    const found = await pool.query("SELECT id FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])", [ids]);
+    const dbIds = new Set(found.rows.map(row => row.id));
     for (let i = 0; i < ids.length; i++) {
       if (!records[i]) missingRecords++;
-      const db = byId.get(ids[i]);
-      if (!db) missingRows++;
-      else if (descriptions[i] && !db.description) missingDescriptions++;
+      if (!dbIds.has(ids[i])) missingRows++;
     }
-    scanned += ids.length;
-  } while (cursor !== "0");
+    redisJobKeys += ids.length;
+  } while (jobCursor !== "0");
+
+  // Verify all persisted full-description blobs independently, including any legacy orphaned jd:* keys.
+  do {
+    const [next, keys] = await redis.scan(descriptionCursor, "MATCH", k("jd", "*"), "COUNT", batchSize);
+    descriptionCursor = next;
+    if (!keys.length) continue;
+    const ids = keys.map(key => key.startsWith(descriptionPrefix) ? key.slice(descriptionPrefix.length) : "").filter(Boolean);
+    const found = await pool.query(
+      "SELECT id, description FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])",
+      [ids],
+    );
+    const byId = new Map(found.rows.map(row => [row.id, row.description]));
+    for (const id of ids) if (!byId.has(id) || !byId.get(id)) missingDescriptions++;
+    redisDescriptionKeys += ids.length;
+  } while (descriptionCursor !== "0");
+
+  // Also verify every id in the legacy API/search index, even if its job:* key was already lost.
+  do {
+    const [next, members] = await redis.zscan(k("z", "all"), indexCursor, "COUNT", batchSize);
+    indexCursor = next;
+    const ids = members.filter((_value, index) => index % 2 === 0);
+    if (!ids.length) continue;
+    const found = await pool.query("SELECT id FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])", [ids]);
+    const dbIds = new Set(found.rows.map(row => row.id));
+    for (const id of ids) if (!dbIds.has(id)) missingRows++;
+    redisIndexIdsScanned += ids.length;
+  } while (indexCursor !== "0");
+
   const [total, descCount, countries] = await Promise.all([
     pool.query("SELECT COUNT(*)::bigint AS total FROM monalisa.agent_jobs"),
     pool.query("SELECT COUNT(*)::bigint AS total FROM monalisa.agent_jobs WHERE COALESCE(description,'') <> ''"),
     pool.query("SELECT location->>'country' AS country, COUNT(*)::bigint AS jobs FROM monalisa.agent_jobs GROUP BY 1 ORDER BY 2 DESC"),
   ]);
   return {
-    redisIndexed: indexed, redisScanned: scanned, redisMissingRecords: missingRecords,
-    postgresRows: Number(total.rows[0].total), redisIdsMissingInPostgres: missingRows,
+    redisIndexed: indexed, redisIndexIdsScanned, redisJobKeys, redisDescriptionKeys,
+    redisMissingRecords: missingRecords, redisIdsMissingInPostgres: missingRows,
     redisDescriptionsMissingInPostgres: missingDescriptions,
-    postgresRowsWithDescription: Number(descCount.rows[0].total), byCountry: countries.rows,
-    safeToCutover: scanned === indexed && missingRecords === 0 && missingRows === 0 && missingDescriptions === 0,
+    postgresRows: Number(total.rows[0].total), postgresRowsWithDescription: Number(descCount.rows[0].total),
+    byCountry: countries.rows,
+    safeToCutover: missingRecords === 0 && missingRows === 0 && missingDescriptions === 0,
   };
 }
 
