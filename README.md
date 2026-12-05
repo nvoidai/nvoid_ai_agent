@@ -25,7 +25,7 @@ There is no Redis any more. Everything lives in one PostgreSQL schema (`NVOID_JO
 
 Set `NVOID_JOBS_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE` (URL-encode special characters in the password: `@` is `%40`; add `?sslmode=require` if your server needs SSL). The database user needs permission to create the schema (or have an admin create it and grant it).
 
-`medusa.agent_jobs` is still kept up to date in the public job shape, best effort and after the main write has committed, so a missing or locked table never stops crawling. Turn it off with `NVOID_JOBS_MIRROR_AGENT_JOBS=false`.
+`nvoid_agent.jobs` is still kept up to date in the public job shape, best effort and after the main write has committed, so a missing or locked table never stops crawling. Turn it off with `NVOID_JOBS_MIRROR_AGENT_JOBS=false`.
 
 Jobs that were only in Redis are not copied: the crawler fills PostgreSQL again from the same seeds and feeds (`npm run crawl`).
 

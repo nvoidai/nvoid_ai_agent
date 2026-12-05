@@ -23,7 +23,7 @@ export const config = {
   pgSchema: e.NVOID_JOBS_PG_SCHEMA ?? "nvoid_agent",            // every table of this service lives in this schema
   pgPoolMax: num(e.NVOID_JOBS_PG_POOL_MAX, 10),
   pgConnectionTimeoutMs: num(e.NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS, 5000),
-  mirrorAgentJobs: bool(e.NVOID_JOBS_MIRROR_AGENT_JOBS, true),  // also keep the public job shape in medusa.agent_jobs (best effort, for the other NvoidAI services)
+  mirrorAgentJobs: bool(e.NVOID_JOBS_MIRROR_AGENT_JOBS, true),  // also keep the public job shape in nvoid_agent.jobs (best effort, for the other NvoidAI services)
   statsCacheSeconds: num(e.STATS_CACHE_SECONDS, 15),            // GET /agent/stats scans the whole table: reuse the report for this long (0 = always live)
   targetPerCountry: num(e.TARGET_PER_COUNTRY, 300_000),   // the goal shown in /agent/stats (jobs per country); nothing is estimated against it
   queryCacheSeconds: num(e.QUERY_CACHE_SECONDS, 45),

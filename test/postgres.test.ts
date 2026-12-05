@@ -2,7 +2,7 @@
  * PostgreSQL CRUD, queue and mirror test (real database, throw-away schema; see test/helpers.ts).
  *   create/update  upsertJobs        read  getStored / getDescription / searchJobs        delete  removeJob / reconcileBoard / sweepExpired
  *   queue          addTasks / claimDue (two workers never get the same task) / reschedule / forceDue
- *   mirror         medusa.agent_jobs is kept in the public job shape (best effort)
+ *   mirror         nvoid_agent.jobs is kept in the public job shape (best effort)
  */
 import { useTestDb } from "./helpers.js";
 useTestDb("crud");
@@ -82,20 +82,20 @@ check("queue: forceDue makes a kind due now", (await forceDue(["board"])) === 30
 const rl = async () => Number((await db.query(`INSERT INTO rate_limit (id, bucket, n) VALUES ('k', 1, 1) ON CONFLICT (id, bucket) DO UPDATE SET n = rate_limit.n + 1 RETURNING n`)).rows[0].n);
 check("rate limit: the counter goes up per call", (await rl()) === 1 && (await rl()) === 2);
 
-// ---------------- mirror: medusa.agent_jobs (created here only when the scratch database has no such schema)
+// ---------------- mirror: nvoid_agent.jobs (created here only when the scratch database has no such schema)
 const hadMedusa = (await db.query("SELECT 1 FROM information_schema.schemata WHERE schema_name = 'medusa'")).rowCount! > 0;
 if (!hadMedusa) {
   await db.query("CREATE SCHEMA medusa");
-  await db.query(`CREATE TABLE medusa.agent_jobs (id varchar PRIMARY KEY, title text, company text, location jsonb, remote boolean, work_mode text, job_type text, level text, experience jsonb, notice_period_days int, salary jsonb, skills jsonb, summary text, posted_at timestamptz, first_seen timestamptz, valid_through timestamptz, source jsonb, url text, apply_url text)`);
+  await db.query(`CREATE TABLE nvoid_agent.jobs (id varchar PRIMARY KEY, title text, company text, location jsonb, remote boolean, work_mode text, job_type text, level text, experience jsonb, notice_period_days int, salary jsonb, skills jsonb, summary text, posted_at timestamptz, first_seen timestamptz, valid_through timestamptz, source jsonb, url text, apply_url text)`);
 }
 try {
   config.mirrorAgentJobs = true;
   const m = await upsertJobs([raw(21), raw(22)], src);
-  const rows = (await db.query("SELECT id, location->>'country' AS country, salary->>'currency' AS cur, skills @> '[\"java\"]'::jsonb AS java FROM medusa.agent_jobs WHERE id = ANY($1::text[])", [m.ids])).rows;
-  check("mirror: new jobs also land in medusa.agent_jobs in the public shape", rows.length === 2 && rows.every((r) => r.country === "IN" && r.cur === "INR" && r.java === true), JSON.stringify(rows));
+  const rows = (await db.query("SELECT id, location->>'country' AS country, salary->>'currency' AS cur, skills @> '[\"java\"]'::jsonb AS java FROM nvoid_agent.jobs WHERE id = ANY($1::text[])", [m.ids])).rows;
+  check("mirror: new jobs also land in nvoid_agent.jobs in the public shape", rows.length === 2 && rows.every((r) => r.country === "IN" && r.cur === "INR" && r.java === true), JSON.stringify(rows));
   await removeJob(m.ids[0]);
-  check("mirror: deleting a job deletes it there too", (await db.query("SELECT 1 FROM medusa.agent_jobs WHERE id = $1", [m.ids[0]])).rowCount === 0 && (await db.query("SELECT 1 FROM medusa.agent_jobs WHERE id = $1", [m.ids[1]])).rowCount === 1);
-  await db.query("DROP TABLE medusa.agent_jobs");
+  check("mirror: deleting a job deletes it there too", (await db.query("SELECT 1 FROM nvoid_agent.jobs WHERE id = $1", [m.ids[0]])).rowCount === 0 && (await db.query("SELECT 1 FROM nvoid_agent.jobs WHERE id = $1", [m.ids[1]])).rowCount === 1);
+  await db.query("DROP TABLE nvoid_agent.jobs");
   const down = await upsertJobs([raw(23)], src);
   check("mirror: a broken mirror never stops crawling (the primary write still succeeds)", down.added === 1 && (await getStored(down.ids[0])) !== null);
 } finally {

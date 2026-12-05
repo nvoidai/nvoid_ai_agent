@@ -4,14 +4,14 @@ import { getCountry } from "./geo.js";
 import type { StoredJob } from "./types.js";
 
 /**
- * Optional public mirror in medusa.agent_jobs (the shape the other NvoidAI services read).
+ * Optional public mirror in nvoid_agent.jobs (the shape the other NvoidAI services read).
  * The primary store is this service's own schema (see db.ts); this table is written best-effort AFTER the primary write
  * has committed, so a missing or locked mirror table never stops crawling. Turn it off with NVOID_JOBS_MIRROR_AGENT_JOBS=false.
  */
 export const isMirrorEnabled = (): boolean => !!config.databaseUrl && config.mirrorAgentJobs;
 
 let lastWarn = 0;
-const warn = (what: string, e: unknown) => { if (Date.now() - lastWarn > 60_000) { lastWarn = Date.now(); console.error(`medusa.agent_jobs mirror ${what} failed (crawling continues):`, (e as Error).message); } };
+const warn = (what: string, e: unknown) => { if (Date.now() - lastWarn > 60_000) { lastWarn = Date.now(); console.error(`nvoid_agent.jobs mirror ${what} failed (crawling continues):`, (e as Error).message); } };
 
 type AgentJobRow = [
   string, string, string | null, string, boolean, string | null, string | null,
@@ -96,7 +96,7 @@ export async function upsertPostgresJobs(jobs: StoredJob[]): Promise<number> {
     updates.push("first_seen = LEAST(existing.first_seen, EXCLUDED.first_seen)");
 
     const sql = `
-      INSERT INTO medusa.agent_jobs AS existing (${COLUMNS.join(", ")})
+      INSERT INTO nvoid_agent.jobs AS existing (${COLUMNS.join(", ")})
       VALUES ${rows.join(", ")}
       ON CONFLICT (id) DO UPDATE SET
         ${updates.join(", ")}
@@ -113,5 +113,5 @@ export async function upsertPostgresJobs(jobs: StoredJob[]): Promise<number> {
 export async function mirrorUpsert(jobs: StoredJob[]): Promise<void> { try { await upsertPostgresJobs(jobs); } catch (e) { warn("write", e); } }
 export async function mirrorDelete(ids: string[]): Promise<void> {
   if (!isMirrorEnabled() || !ids.length) return;
-  try { await pool.query("DELETE FROM medusa.agent_jobs WHERE id = ANY($1::text[])", [ids]); } catch (e) { warn("delete", e); }
+  try { await pool.query("DELETE FROM nvoid_agent.jobs WHERE id = ANY($1::text[])", [ids]); } catch (e) { warn("delete", e); }
 }
