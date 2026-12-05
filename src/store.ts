@@ -4,7 +4,7 @@ import { config } from "./config.js";
 import { buildJob, isRejected } from "./indexing.js";
 import { k, redis } from "./redis.js";
 import {
-  countPostgresJobs, deletePostgresJob, getPostgresDescription, getPostgresStoredJob,
+  clearRedisJobIdentity, countPostgresJobs, deletePostgresJob, getPostgresDescription, getPostgresStoredJob,
   isPostgresPrimary, reconcilePostgresBoard, sweepPostgresExpired, upsertPostgresCrawlJobs,
 } from "./postgres.js";
 import type { RawJob, SourceRef, StoredJob } from "./types.js";
@@ -68,6 +68,7 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
       res.touched += pg.touched;
       res.duplicates += pg.duplicates;
       res.ids.push(...pg.ids);
+      await clearRedisJobIdentity(pg.ids);
       continue;
     }
 
