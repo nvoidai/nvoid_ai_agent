@@ -244,24 +244,44 @@ export async function getPostgresDescription(id: string): Promise<string | null>
   const r = await pool.query("SELECT description FROM monalisa.agent_jobs WHERE id = $1 LIMIT 1", [id]);
   return r.rows[0]?.description || null;
 }
+async function clearRedisJobIdentity(ids: string[]): Promise<void> {
+  for (let offset = 0; offset < ids.length; offset += 500) {
+    const batch = ids.slice(offset, offset + 500);
+    const p = redis.pipeline();
+    for (const id of batch) {
+      p.unlink(k("job", id), k("jd", id));
+      p.zrem(k("z", "all"), id);
+      p.zrem(k("z", "lastseen"), id);
+    }
+    await p.exec();
+  }
+}
+
+/** Delete one PostgreSQL job; in primary mode also remove its legacy Redis identity so migration verification stays consistent. */
 export async function deletePostgresJob(id: string): Promise<boolean> {
   if (!pool) return false;
-  const r = await pool.query("DELETE FROM monalisa.agent_jobs WHERE id = $1", [id]);
-  return (r.rowCount ?? 0) > 0;
+  const result = await pool.query("DELETE FROM monalisa.agent_jobs WHERE id = $1 RETURNING id", [id]);
+  if (isPostgresPrimary() && result.rowCount) await clearRedisJobIdentity([id]);
+  return (result.rowCount ?? 0) > 0;
 }
 export async function reconcilePostgresBoard(ck: string, seen: Set<string>): Promise<number> {
   if (!pool) throw new Error("PostgreSQL is disabled.");
   const ids = [...seen];
-  const r = ids.length
-    ? await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1 AND NOT (id = ANY($2::varchar[]))", [ck, ids])
-    : await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1", [ck]);
-  return r.rowCount ?? 0;
+  const result = ids.length
+    ? await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1 AND NOT (id = ANY($2::varchar[])) RETURNING id", [ck, ids])
+    : await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1 RETURNING id", [ck]);
+  const deleted = result.rows.map(row => String(row.id));
+  if (deleted.length) await clearRedisJobIdentity(deleted);
+  return result.rowCount ?? 0;
 }
 export async function sweepPostgresExpired(cutoff: number): Promise<number> {
   if (!pool) throw new Error("PostgreSQL is disabled.");
-  const r = await pool.query("DELETE FROM monalisa.agent_jobs WHERE last_seen_at < $1", [new Date(cutoff)]);
-  return r.rowCount ?? 0;
+  const result = await pool.query("DELETE FROM monalisa.agent_jobs WHERE last_seen_at < $1 RETURNING id", [new Date(cutoff)]);
+  const deleted = result.rows.map(row => String(row.id));
+  if (deleted.length) await clearRedisJobIdentity(deleted);
+  return result.rowCount ?? 0;
 }
+
 export async function countPostgresJobs(): Promise<number> {
   if (!pool) throw new Error("PostgreSQL is disabled.");
   const r = await pool.query("SELECT COUNT(*)::bigint AS total FROM monalisa.agent_jobs");
