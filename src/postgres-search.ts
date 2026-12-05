@@ -1,4 +1,5 @@
 import { getCountry, resolveCity, resolveCountry, resolveStates, CITIES, type StateRef, type WantedPlace } from "./geo.js";
+import { config } from "./config.js";
 import { head, titleHeads } from "./indexing.js";
 import { resolveSkill } from "./catalog/skills.js";
 import { JOB_TYPES, WORK_MODES, coSlug } from "./normalize.js";
@@ -118,7 +119,7 @@ async function countTier(tier: Omit<SqlTier,"count">): Promise<number> {
 }
 
 export async function searchPostgresJobs(p: SearchParams): Promise<SearchResult> {
-  const limit = Math.min(100, Math.max(1, Math.floor(p.limit ?? 20)));
+  const limit = Math.min(config.maxLimit, Math.max(1, Math.floor(p.limit ?? 20)));
   const page = Math.max(1, Math.floor(p.page ?? 1));
   const notes: string[] = [];
   const split = splitTitleLocation((p.title ?? "").trim().slice(0, 120), p.location?.trim().slice(0, 100));
