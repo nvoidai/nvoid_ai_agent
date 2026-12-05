@@ -46,7 +46,7 @@ if (cmd === "crawl") {
 } else if (cmd === "stats") console.log(JSON.stringify(await buildStats(), null, 2));
 else if (cmd === "db:backfill") {
   if (!isPostgresEnabled()) {
-    console.error("PostgreSQL is disabled. Set DATABASE_URL, then run npm run db:backfill.");
+    console.error("PostgreSQL is disabled. Set NVOID_JOBS_DATABASE_URL, then run npm run db:backfill.");
     process.exitCode = 1;
   } else {
     try {
@@ -74,6 +74,6 @@ else if (cmd === "unresolved") {
 else if (cmd === "search") {
   const r = await searchJobs({ title: a[0], location: a[1], limit: 20 });
   console.log(`${r.total} jobs  tiers=${JSON.stringify(r.meta.tiers)}`); console.table(r.jobs.map((j) => ({ title: j.title.slice(0, 40), company: (j.company ?? "").slice(0, 22), where: j.location.raw.slice(0, 26), skills: j.skills.slice(0, 3).join(","), source: j.source.id })));
-} else console.log('usage:\n  npm run crawl [-- all]     crawl now: company boards + feeds ("all" adds skill x place searches + discovery)\n  npm run status             which sources work / fail, jobs by source and country  <- send me this output\n  npm run unresolved        jobs with no country: what their locations look like\n  npm run discover           grow the company list (Common Crawl, domains)\n  npm run stats              what is in Redis\n  npm run search -- "java developer" noida\n  npm run db:backfill       copy existing Redis jobs into PostgreSQL (requires DATABASE_URL)');
+} else console.log('usage:\n  npm run crawl [-- all]     crawl now: company boards + feeds ("all" adds skill x place searches + discovery)\n  npm run status             which sources work / fail, jobs by source and country  <- send me this output\n  npm run unresolved        jobs with no country: what their locations look like\n  npm run discover           grow the company list (Common Crawl, domains)\n  npm run stats              what is in Redis\n  npm run search -- "java developer" noida\n  npm run db:backfill       copy existing Redis jobs into PostgreSQL (requires NVOID_JOBS_DATABASE_URL)');
 await closePostgres();
 await redis.quit();
