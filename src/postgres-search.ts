@@ -29,14 +29,14 @@ function makeBase(heads: string[], p: SearchParams, notes: string[], countryCode
   for (const token of heads) where.push(`to_tsvector('simple', COALESCE(title,'')) @@ plainto_tsquery('simple', ${bind(token)})`);
   for (const skill of p.skills ?? []) where.push(`skills @> ${bind(JSON.stringify([skill]))}::jsonb`);
   if (p.company?.trim()) where.push(`LOWER(COALESCE(company,'')) LIKE ${bind(p.company.trim().toLowerCase() + "%")}`);
-  if (p.source?.trim()) where.push(`LOWER(COALESCE(source->>'id','')) = ${bind(p.source.trim().toLowerCase())}`);
+  if (p.source?.trim()) where.push(`source->>'id' = ${bind(p.source.trim().toLowerCase())}`);
   if (p.addedAfter !== undefined) where.push(`first_seen > ${bind(new Date(p.addedAfter))}`);
   if (p.type?.trim()) {
     const typeIn = p.type.trim().toLowerCase().replace(/_/g, "-");
-    if ((JOB_TYPES as readonly string[]).includes(typeIn)) where.push(`LOWER(COALESCE(job_type,'')) = ${bind(typeIn)}`);
+    if ((JOB_TYPES as readonly string[]).includes(typeIn)) where.push(`job_type = ${bind(typeIn)}`);
     else if ((WORK_MODES as readonly string[]).includes(typeIn)) {
       if (typeIn === "remote") where.push("remote = TRUE");
-      else where.push(`LOWER(COALESCE(work_mode,'')) = ${bind(typeIn)}`);
+      else where.push(`work_mode = ${bind(typeIn)}`);
     } else notes.push(`jobType "${p.type.slice(0,30)}" is not supported and was ignored`);
   }
   const sal = p.salary && (p.salary.min !== undefined || p.salary.max !== undefined) ? p.salary : undefined;
