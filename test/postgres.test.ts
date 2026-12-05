@@ -2,7 +2,7 @@
  * Optional real PostgreSQL integration test.
  *
  * Run only against a dedicated test database that already has
- * medusa.agent_jobs created. It inserts two temporary records, verifies their
+ * monalisa.agent_jobs created. It inserts two temporary records, verifies their
  * JSONB fields, verifies an upsert, and deletes the temporary rows afterwards.
  *
  * Set NVOID_JOBS_TEST_DATABASE_URL; never point this at production data.
@@ -68,7 +68,7 @@ try {
     `SELECT id, title, location->>'country' AS country,
             salary->>'currency' AS currency,
             skills @> '["Java"]'::jsonb AS has_java
-       FROM medusa.agent_jobs
+       FROM monalisa.agent_jobs
       WHERE id = ANY($1::varchar[])
       ORDER BY id`,
     [ids],
@@ -83,7 +83,7 @@ try {
   jobs[0].summary = "Updated summary from the PostgreSQL upsert test.";
   const secondWrite = await upsertPostgresJobs([jobs[0]] as any);
   const updateCheck = await inspector.query(
-    "SELECT summary FROM medusa.agent_jobs WHERE id = $1",
+    "SELECT summary FROM monalisa.agent_jobs WHERE id = $1",
     [ids[0]],
   );
 
@@ -96,7 +96,7 @@ try {
   console.error("FAIL PostgreSQL integration test:", (error as Error).message);
 } finally {
   try {
-    await inspector.query("DELETE FROM medusa.agent_jobs WHERE id = ANY($1::varchar[])", [ids]);
+    await inspector.query("DELETE FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])", [ids]);
   } catch (error) {
     failed = true;
     console.error("FAIL PostgreSQL integration cleanup:", (error as Error).message);
