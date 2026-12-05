@@ -112,7 +112,7 @@ export async function upsertPostgresJobs(jobs: StoredJob[]): Promise<number> {
     updates.push("first_seen = LEAST(existing.first_seen, EXCLUDED.first_seen)");
 
     const sql = `
-      INSERT INTO medusa.agent_jobs AS existing (${COLUMNS.join(", ")})
+      INSERT INTO monalisa.agent_jobs AS existing (${COLUMNS.join(", ")})
       VALUES ${rows.join(", ")}
       ON CONFLICT (id) DO UPDATE SET
         ${updates.join(", ")}
@@ -174,7 +174,7 @@ export async function backfillRedisJobs(batchSize = 500): Promise<{ scanned: num
 /** Keep the PostgreSQL mirror aligned when Redis expires or closes a job. */
 export async function deletePostgresJob(id: string): Promise<boolean> {
   if (!pool) return false;
-  const result = await pool.query("DELETE FROM medusa.agent_jobs WHERE id = $1", [id]);
+  const result = await pool.query("DELETE FROM monalisa.agent_jobs WHERE id = $1", [id]);
   return (result.rowCount ?? 0) > 0;
 }
 
