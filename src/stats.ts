@@ -45,7 +45,8 @@ export async function buildStats() {
     return { id, name: source?.name ?? ATS_NAMES[id] ?? id, type: source ? source.type : "company-board", jobs: counts[i], lastRun: lastRun.get(id) ?? null };
   }).sort((a: any, b: any) => b.jobs - a.jobs);
 
-  const pgCountries = new Map<string, any>((pg?.countries ?? []).map((c: any) => [c.code ?? "", c]));
+  const pgCountries = new Map<string, any>();
+  for (const country of pg?.countries ?? []) pgCountries.set((country as any).code ?? "", country);
   let redisCountryCounts: number[] = [];
   let withSalary: number[] = [];
   let countryMeta: number[] = [];
@@ -73,11 +74,10 @@ export async function buildStats() {
   const rejected: Record<string, number> = {}; let duplicates = 0;
   for (const [key, value] of Object.entries(kept)) { if (key === "duplicates") duplicates = Number(value); else if (key.startsWith("rejected:")) rejected[key.slice(9)] = Number(value); }
   const status = !workerAlive && config.role !== "api" ? "degraded" : "ok";
-  const totals = pg?.totals;
-  const jobs = pg ? Number(totals.jobs) : await redis.zcard(k("z", "all"));
-  const postedLast24h = pg ? Number(totals.d1) : await redis.zcount(k("z", "all"), now - 86_400_000, "+inf");
-  const postedLast7d = pg ? Number(totals.d7) : await redis.zcount(k("z", "all"), now - 7 * 86_400_000, "+inf");
-  const postedLast30d = pg ? Number(totals.d30) : await redis.zcount(k("z", "all"), now - 30 * 86_400_000, "+inf");
+  const jobs = pg ? Number(pg.totals.jobs) : await redis.zcard(k("z", "all"));
+  const postedLast24h = pg ? Number(pg.totals.d1) : await redis.zcount(k("z", "all"), now - 86_400_000, "+inf");
+  const postedLast7d = pg ? Number(pg.totals.d7) : await redis.zcount(k("z", "all"), now - 7 * 86_400_000, "+inf");
+  const postedLast30d = pg ? Number(pg.totals.d30) : await redis.zcount(k("z", "all"), now - 30 * 86_400_000, "+inf");
 
   return {
     status,
