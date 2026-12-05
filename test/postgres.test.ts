@@ -63,10 +63,12 @@ try {
     sample(ids[1], "PostgreSQL Test Job Two"),
   ];
 
-  const firstWrite = await upsertPostgresJobs(jobs as any);
+  const descriptions = new Map(ids.map(id => [id, "Full description text for " + id]));
+  const firstWrite = await upsertPostgresJobs(jobs as any, descriptions);
   const firstCheck = await inspector.query(
     `SELECT id, title, location->>'country' AS country,
             salary->>'currency' AS currency,
+            description, quality,
             skills @> '["Java"]'::jsonb AS has_java
        FROM monalisa.agent_jobs
       WHERE id = ANY($1::varchar[])
@@ -75,10 +77,10 @@ try {
   );
 
   if (firstWrite !== 2 || firstCheck.rowCount !== 2 ||
-      firstCheck.rows.some((row) => row.country !== "IN" || row.currency !== "INR" || !row.has_java)) {
+      firstCheck.rows.some((row) => row.country !== "IN" || row.currency !== "INR" || !row.has_java || !row.description?.startsWith("Full description text") || Number(row.quality) !== 95)) {
     throw new Error(`two-row insert / JSONB verification failed: wrote=${firstWrite}, rows=${firstCheck.rowCount}`);
   }
-  console.log("PASS PostgreSQL: inserted two jobs and verified location, salary and skills JSONB.");
+  console.log("PASS PostgreSQL: inserted two jobs and verified location, salary, skills JSONB, full description and quality.");
 
   jobs[0].summary = "Updated summary from the PostgreSQL upsert test.";
   const secondWrite = await upsertPostgresJobs([jobs[0]] as any);
