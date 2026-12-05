@@ -6,7 +6,7 @@ import { runDiscovery } from "./discover/index.js";
 import { listCompanies, loadSeedFile } from "./registry.js";
 import { forceDue, seedTasks, SCHED, syncBoardTasks } from "./worker/tasks.js";
 import { startWorker } from "./worker/worker.js";
-import { backfillRedisJobs, closePostgres, isPostgresEnabled } from "./postgres.js";
+import { backfillRedisJobs, closePostgres, getPostgresUnresolved, isPostgresEnabled, isPostgresPrimary, purgeRedisJobData, verifyRedisPostgres } from "./postgres.js";
 
 const [cmd, ...a] = process.argv.slice(2);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -51,15 +51,44 @@ else if (cmd === "db:backfill") {
   } else {
     try {
       const result = await backfillRedisJobs();
-      console.log(`PostgreSQL backfill complete: scanned ${result.scanned.toLocaleString()} Redis records; wrote ${result.written.toLocaleString()} rows.`);
+      console.log("PostgreSQL backfill complete:", JSON.stringify(result, null, 2));
     } catch (error) {
       console.error("PostgreSQL backfill failed:", (error as Error).message);
       process.exitCode = 1;
     }
   }
 }
+else if (cmd === "db:verify") {
+  try {
+    const result = await verifyRedisPostgres();
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.safeToCutover) process.exitCode = 2;
+  } catch (error) { console.error("PostgreSQL verification failed:", (error as Error).message); process.exitCode = 1; }
+}
+else if (cmd === "db:purge-redis-jobs") {
+  if (!isPostgresPrimary()) {
+    console.error("Refusing purge: set NVOID_JOBS_STORAGE_MODE=postgres in .env and restart PM2 first.");
+    process.exitCode = 1;
+  } else if (!process.argv.includes("--confirm=DELETE-REDIS-JOB-DATA")) {
+    console.error("Refusing purge: pass --confirm=DELETE-REDIS-JOB-DATA after db:verify reports safeToCutover=true.");
+    process.exitCode = 1;
+  } else {
+    try {
+      const removed = await purgeRedisJobData();
+      console.log("Removed Redis job records/search indexes only. Queue, scheduler, rate limits, run history and company registry were preserved.");
+      console.log(JSON.stringify(removed, null, 2));
+    } catch (error) { console.error("Redis job purge failed safely:", (error as Error).message); process.exitCode = 1; }
+  }
+}
 else if (cmd === "status") await status();
 else if (cmd === "unresolved") {
+  if (isPostgresPrimary()) {
+    const r = await getPostgresUnresolved();
+    const seen = new Map<string, number>();
+    for (const row of r.rows) { const loc = String(row.location?.raw ?? "(empty)").slice(0,45); seen.set(loc, (seen.get(loc) ?? 0) + 1); }
+    console.log(`PostgreSQL unresolved-location jobs: ${r.rowCount ?? 0}`);
+    console.table([...seen].sort((a,b) => b[1]-a[1]).slice(0,40).map(([location,jobs]) => ({location,jobs})));
+  } else {
   // jobs whose country could not be worked out are invisible to country/city filters: show what their location strings look like
   const ids = await redis.zrevrange(k("z", "all"), 0, 39_999), seen = new Map<string, number>();
   let total = 0, remote = 0, none = 0;
@@ -70,6 +99,7 @@ else if (cmd === "unresolved") {
   }
   console.log(`of the newest ${total} jobs: ${none} have no recognised country (${Math.round((none / Math.max(1, total)) * 100)}%), ${remote} are remote`);
   console.table([...seen].sort((x, y) => y[1] - x[1]).slice(0, 40).map(([location, jobs]) => ({ location, jobs })));
+  }
 }
 else if (cmd === "search") {
   const r = await searchJobs({ title: a[0], location: a[1], limit: 20 });
