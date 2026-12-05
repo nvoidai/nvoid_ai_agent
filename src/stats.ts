@@ -20,9 +20,9 @@ export async function buildStats() {
   try {
     const s = Date.now(); await redis.ping(); latency = Date.now() - s;
     const [srv, mem] = await Promise.all([redis.info("server"), redis.info("memory")]);
-    version = /redis_version:(\\S+)/.exec(srv)?.[1] ?? "";
-    memUsed = Number(/used_memory:(\\d+)/.exec(mem)?.[1] ?? 0);
-    memMax = Number(/maxmemory:(\\d+)/.exec(mem)?.[1] ?? 0);
+    version = /redis_version:(\S+)/.exec(srv)?.[1] ?? "";
+    memUsed = Number(/used_memory:(\d+)/.exec(mem)?.[1] ?? 0);
+    memMax = Number(/maxmemory:(\d+)/.exec(mem)?.[1] ?? 0);
   } catch { redisOk = false; }
   if (!redisOk) return { status: "down", service: { name: "nvoid-jobs-agent", version: VERSION, uptimeSeconds: Math.round((Date.now() - started) / 1000), environment: config.env }, connection: { redis: { ok: false } } };
 
