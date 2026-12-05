@@ -45,5 +45,4 @@ ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS remote_countries JSONB 
 ALTER TABLE monalisa.agent_jobs ALTER COLUMN job_type TYPE TEXT USING job_type::text;
 ALTER TABLE monalisa.agent_jobs ALTER COLUMN level TYPE TEXT USING level::text;
 
-UPDATE monalisa.agent_jobs SET last_seen_at = COALESCE(first_seen, NOW());
 
