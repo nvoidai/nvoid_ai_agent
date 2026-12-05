@@ -149,9 +149,10 @@ export async function searchPostgresJobs(p: SearchParams): Promise<SearchResult>
   const currency = cc ? getCountry(cc)?.currency : undefined;
   const locWords = want.cityText ? [...new Set(foldText(want.cityText).split(" ").filter(t => t.length >= 3))] : [];
   const hasLoc = !!(want.city || locWords.length || cc || states.length);
-  const remoteMode = (remoteParam ?? (locText || country || states.length ? "exclude" : "include")) as "include"|"only"|"exclude";
   const typeIn = p.type?.trim().toLowerCase().replace(/_/g, "-");
   const mode = typeIn && (WORK_MODES as readonly string[]).includes(typeIn) ? typeIn : undefined;
+  if (mode === "remote" && !remoteParam) remoteParam = "only";
+  const remoteMode = (remoteParam ?? (locText || country || states.length ? "exclude" : "include")) as "include"|"only"|"exclude";
   const city = want.city;
   const exactNames = city ? (want.regionWide ? cityNames(want.regionWide, city.cc) : [city.name]) : [];
   const nearbyNames = city && !want.regionWide ? cityNames(city.region, city.cc, city.id) : [];
