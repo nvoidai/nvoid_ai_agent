@@ -1,4 +1,5 @@
 import { gunzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { Pool, type QueryResult, type QueryResultRow } from "pg";
 import { config } from "./config.js";
 import { getCountry } from "./geo.js";
@@ -244,7 +245,7 @@ export async function getPostgresDescription(id: string): Promise<string | null>
   const r = await pool.query("SELECT description FROM monalisa.agent_jobs WHERE id = $1 LIMIT 1", [id]);
   return r.rows[0]?.description || null;
 }
-async function clearRedisJobIdentity(ids: string[]): Promise<void> {
+export async function clearRedisJobIdentity(ids: string[]): Promise<void> {
   for (let offset = 0; offset < ids.length; offset += 500) {
     const batch = ids.slice(offset, offset + 500);
     const p = redis.pipeline();
@@ -410,14 +411,16 @@ export async function verifyRedisPostgres(batchSize = 1000) {
       try { return gunzipSync(buffer).toString("utf8"); } catch { return null; }
     }));
     const found = await pool.query(
-      "SELECT id, description FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])",
+      "SELECT id, md5(description) AS description_hash FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])",
       [ids],
     );
     const byId = new Map<string, string>();
-    for (const row of found.rows) byId.set(String(row.id), String(row.description ?? ""));
+    for (const row of found.rows) byId.set(String(row.id), String(row.description_hash));
     for (let i = 0; i < ids.length; i++) {
-      const databaseDescription = byId.get(ids[i]);
-      if (databaseDescription === undefined || databaseDescription !== redisDescriptions[i]) missingDescriptions++;
+      const description = redisDescriptions[i];
+      const expectedHash = description === null ? undefined : createHash("md5").update(description).digest("hex");
+      const databaseHash = byId.get(ids[i]);
+      if (databaseHash === undefined || databaseHash !== expectedHash) missingDescriptions++;
     }
     redisDescriptionKeys += ids.length;
   } while (descriptionCursor !== "0");
