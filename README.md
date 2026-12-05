@@ -12,19 +12,58 @@ Collects public jobs from company career pages and open job feeds in **10 countr
 ```
 The API only reads Redis (milliseconds); a background worker keeps it full. Nothing is searched while a user waits.
 
-### Optional PostgreSQL mirror
+### PostgreSQL job storage and Redis migration
 
-Redis remains the live search/index store in this release. To mirror every accepted crawler batch into PostgreSQL, configure the namespaced `NVOID_JOBS_DATABASE_URL` variable. The connection URL must select database `career`; the writer targets schema `monalisa`, table `agent_jobs` (`career.monalisa.agent_jobs`). When the variable is unset, PostgreSQL is not contacted and the current Redis-only behavior is unchanged.
+The PostgreSQL database is `career`; the jobs table is `monalisa.agent_jobs` (database.schema.table). Redis remains the crawler control plane for scheduled tasks, queues, worker heartbeats, rate limits and run history. Job records move to PostgreSQL after the migration is verified.
 
-New crawler batches are bulk-upserted into PostgreSQL after the Redis write. To copy jobs already present in Redis, run:
+#### 1. Prepare the database
+
+Run `sql/001_postgres_job_storage.sql` in PostgreSQL database `career`. It preserves existing rows, adds full `description` and `quality` fields plus crawler lifecycle/deduplication fields, and widens `job_type` and `level` to TEXT.
+
+Set these values in the VPS `.env` (never commit the real `.env`):
+
+```env
+NVOID_JOBS_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/career
+NVOID_JOBS_PG_POOL_MAX=5
+NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS=5000
+NVOID_JOBS_STORAGE_MODE=mirror
+```
+
+URL-encode special characters in the password. Keep real credentials out of Git.
+
+#### 2. Mirror new jobs and backfill existing Redis jobs
+
+Deploy with `NVOID_JOBS_STORAGE_MODE=mirror`. In mirror mode, existing API reads remain Redis-backed, while accepted crawler jobs are written to Redis and PostgreSQL. The backfill reads the complete `z:all` Redis job index in batches, loads each job record and its gzipped `jd:{id}` description, and upserts both into `career.monalisa.agent_jobs`.
+
+From the VPS application directory (no Docker required):
 
 ```bash
 npm run db:backfill
+npm run db:verify
 ```
 
-The backfill is idempotent and does not delete or modify Redis data. A database connection failure leaves Redis data intact and the worker retries the ingestion task. On a non-Docker VPS, run `npm run db:backfill` from the application directory with the same `.env` used by the worker. The command reads all existing Redis job records in batches and upserts them into `career.monalisa.agent_jobs`; it does not restart PM2 or remove Redis keys.
+Backfill is idempotent and safe to rerun. It does not delete Redis records. Verification reports Redis indexed IDs, scanned records, PostgreSQL rows, missing job rows and missing descriptions. Do not cut over while `safeToCutover` is false.
 
-For a real two-row insert/upsert check, use a dedicated test database containing the same `monalisa.agent_jobs` table and set `NVOID_JOBS_TEST_DATABASE_URL` before running `npm run test:postgres`. The test removes its temporary rows. Do not point this test variable at production.
+#### 3. Switch the existing API and crawler to PostgreSQL
+
+Only after verification reports `safeToCutover: true`, set:
+
+```env
+NVOID_JOBS_STORAGE_MODE=postgres
+```
+
+Restart only the agent PM2 process. In PostgreSQL mode, the existing `/agent/crawl`, legacy `/agent/crwal`, `/agent/crawl/jobs/:id`, `/agent/recommend` and `/agent/stats` routes keep their response formats but read job data from PostgreSQL. New accepted crawler jobs, updates, board closures and expiry cleanup are handled in PostgreSQL. Redis continues to run queue scheduling, worker state, rate limits and task history.
+
+#### 4. Remove only Redis job data (final cleanup)
+
+After the service is running in PostgreSQL mode, verify again. Only then run:
+
+```bash
+npm run db:verify
+npm run db:purge-redis-jobs -- --confirm=DELETE-REDIS-JOB-DATA
+```
+
+The purge command independently verifies coverage and refuses to run if indexed Redis jobs or available descriptions are missing from PostgreSQL. It removes only the agent's job records, descriptions and job search indexes; it preserves the scheduler, queue, worker heartbeat, rate limits, crawl history and company registry. Never use Redis `FLUSHALL` or `FLUSHDB`.
 
 ## The API
 
