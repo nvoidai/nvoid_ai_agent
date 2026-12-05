@@ -59,41 +59,39 @@ function buildTier(
   const where = [...baseWhere], values = [...baseValues];
   const bind = (v: unknown) => { values.push(v); return `$${values.length}`; };
   const { want, locText, states, locWords, cc, remoteMode, mode, city, nearbyNames, exactNames } = location;
+  const hasLocation = !!(city || states.length || locWords.length || cc || locText);
+  const needExact = name === "exact" || name === "nearby" || (name === "remote" && remoteMode === "include" && hasLocation);
+  const needNearby = name === "nearby" || (name === "remote" && remoteMode === "include" && hasLocation);
   const exactParts: string[] = [];
-  if (city && want.regionWide) {
-    const p = bind(exactNames);
-    exactParts.push(`LOWER(COALESCE(location->>'city','')) = ANY(SELECT LOWER(UNNEST(${p}::text[])))`);
-    exactParts.push(`location->>'country' = ${bind(cc ?? city.cc)}`);
-  } else if (city) {
-    exactParts.push(`LOWER(COALESCE(location->>'city','')) = LOWER(${bind(city.name)})`);
-    exactParts.push(`location->>'country' = ${bind(cc ?? city.cc)}`);
-  } else if (states.length) {
-    exactParts.push(`LOWER(COALESCE(location->>'state','')) = ANY(SELECT LOWER(UNNEST(${bind(states.map(s => s.name))}::text[])) )`);
-    const stateCountries = [...new Set(states.map(s => s.cc))];
-    exactParts.push(`location->>'country' = ANY(${bind(stateCountries)}::text[])`);
-  } else if (locWords.length) {
-    for (const word of locWords) exactParts.push(`LOWER(COALESCE(location->>'raw','')) LIKE '%' || ${bind(word)} || '%'`);
-    if (cc) exactParts.push(`location->>'country' = ${bind(cc)}`);
-  } else if (cc) {
-    exactParts.push(`location->>'country' = ${bind(cc)}`);
-  } else if (locText) {
-    exactParts.push(`LOWER(COALESCE(location->>'raw','')) LIKE '%' || ${bind(locText.toLowerCase())} || '%'`);
+  if (needExact) {
+    if (city && want.regionWide) {
+      exactParts.push(`LOWER(COALESCE(location->>'city','')) = ANY(SELECT LOWER(UNNEST(${bind(exactNames)}::text[])))`);
+      exactParts.push(`location->>'country' = ${bind(cc ?? city.cc)}`);
+    } else if (city) {
+      exactParts.push(`LOWER(COALESCE(location->>'city','')) = LOWER(${bind(city.name)})`);
+      exactParts.push(`location->>'country' = ${bind(cc ?? city.cc)}`);
+    } else if (states.length) {
+      exactParts.push(`LOWER(COALESCE(location->>'state','')) = ANY(SELECT LOWER(UNNEST(${bind(states.map(s => s.name))}::text[])))`);
+      const stateCountries = [...new Set(states.map(s => s.cc))];
+      exactParts.push(`location->>'country' = ANY(${bind(stateCountries)}::text[])`);
+    } else if (locWords.length) {
+      for (const word of locWords) exactParts.push(`LOWER(COALESCE(location->>'raw','')) LIKE '%' || ${bind(word)} || '%'`);
+      if (cc) exactParts.push(`location->>'country' = ${bind(cc)}`);
+    } else if (cc) {
+      exactParts.push(`location->>'country' = ${bind(cc)}`);
+    } else if (locText) {
+      exactParts.push(`LOWER(COALESCE(location->>'raw','')) LIKE '%' || ${bind(locText.toLowerCase())} || '%'`);
+    }
   }
-
   const nearbyParts: string[] = [];
-  if (city && nearbyNames.length) {
+  if (needNearby && city && nearbyNames.length) {
     nearbyParts.push(`LOWER(COALESCE(location->>'city','')) = ANY(SELECT LOWER(UNNEST(${bind(nearbyNames)}::text[])))`);
     nearbyParts.push(`location->>'country' = ${bind(city.cc)}`);
     if (exactParts.length) nearbyParts.push(`NOT (${exactParts.join(" AND ")})`);
   }
 
-  if (!exactParts.length && !city && !states.length && !locWords.length && !cc && !locText) {
-    // No location filter.
-  }
   const exactClause = exactParts.length ? `(${exactParts.join(" AND ")})` : "FALSE";
   const nearbyClause = nearbyParts.length ? `(${nearbyParts.join(" AND ")})` : "FALSE";
-  const hasLocation = !!(city || states.length || locWords.length || cc || locText);
-
   if (!hasLocation) {
     if (name === "remote") where.push("remote = TRUE");
     else if (remoteMode === "exclude") where.push("remote = FALSE");
@@ -106,14 +104,9 @@ function buildTier(
   } else if (name === "remote") {
     if (remoteMode === "exclude") where.push("FALSE");
     else if (mode === "remote" && cc) where.push(`remote = TRUE AND remote_countries @> ${bind(JSON.stringify([cc]))}::jsonb`);
-    else if (remoteMode === "only" && cc) {
-      where.push(`(remote = TRUE OR location->>'country' = ${bind(cc)})`);
-    } else {
-      where.push("remote = TRUE");
-    }
-    if (remoteMode === "include" && hasLocation) {
-      where.push(`NOT (${exactClause} OR ${nearbyClause})`);
-    }
+    else if (remoteMode === "only" && cc) where.push(`(remote = TRUE OR location->>'country' = ${bind(cc)})`);
+    else where.push("remote = TRUE");
+    if (remoteMode === "include" && hasLocation) where.push(`NOT (${exactClause} OR ${nearbyClause})`);
   }
   return { name, where, values };
 }
