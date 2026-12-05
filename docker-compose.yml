@@ -14,7 +14,13 @@ services:
     restart: unless-stopped
   worker:
     build: .
-    environment: { ROLE: worker, REDIS_URL: "redis://redis:6379", WORKER_CONCURRENCY: "6" }
+    environment:
+      ROLE: worker
+      REDIS_URL: "redis://redis:6379"
+      WORKER_CONCURRENCY: "6"
+      NVOID_JOBS_DATABASE_URL: "${NVOID_JOBS_DATABASE_URL:-}"
+      NVOID_JOBS_PG_POOL_MAX: "${NVOID_JOBS_PG_POOL_MAX:-5}"
+      NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS: "${NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS:-5000}"
     depends_on: [redis]
     restart: unless-stopped
 volumes:
