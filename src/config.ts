@@ -20,6 +20,8 @@ export const config = {
   publicBaseUrl: e.PUBLIC_BASE_URL ?? "https://nvoidai.com",
   // ---- optional NvoidAI PostgreSQL mirror; namespaced to avoid affecting other services
   databaseUrl: e.NVOID_JOBS_DATABASE_URL ?? "",
+  // mirror = Redis + PostgreSQL during backfill; postgres = PostgreSQL-only job storage and API reads
+  jobsStorageMode: (e.NVOID_JOBS_STORAGE_MODE ?? "mirror").toLowerCase() as "mirror" | "postgres",
   pgPoolMax: num(e.NVOID_JOBS_PG_POOL_MAX, 5),
   pgConnectionTimeoutMs: num(e.NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS, 5000),
   // ---- redis
@@ -98,6 +100,8 @@ export type AtsType = "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "re
 
 /** Fail closed: a production server without an API key would hand out all your data. */
 export function assertConfig() {
+  if (!["mirror", "postgres"].includes(config.jobsStorageMode)) throw new Error("NVOID_JOBS_STORAGE_MODE must be mirror or postgres");
+  if (config.jobsStorageMode === "postgres" && !config.databaseUrl) throw new Error("NVOID_JOBS_DATABASE_URL is required when NVOID_JOBS_STORAGE_MODE=postgres");
   if (config.role !== "worker" && config.env === "production" && !config.apiKeys.length)
     throw new Error("API_KEY (or API_KEYS) must be set when NODE_ENV=production");
 }
