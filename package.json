@@ -23,7 +23,9 @@
     "test": "tsx test/normalize.test.ts && tsx test/pipeline.test.ts && tsx test/api.test.ts && tsx test/sources.test.ts && tsx test/postgres.test.ts",
     "bench": "tsx scripts/bench.ts",
     "db:backfill": "tsx src/cli.ts db:backfill",
-    "test:postgres": "tsx test/postgres.test.ts"
+    "test:postgres": "tsx test/postgres.test.ts",
+    "db:verify": "tsx src/cli.ts db:verify",
+    "db:purge-redis-jobs": "tsx src/cli.ts db:purge-redis-jobs"
   },
   "dependencies": {
     "cheerio": "^1.0.0",
