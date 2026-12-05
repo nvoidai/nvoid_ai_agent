@@ -140,7 +140,7 @@ function toRow(input: PostgresJobInput): unknown[] {
   ];
 }
 
-async function writeInputs(inputs: PostgresJobInput[]): Promise<CrawlWriteResult> {
+async function writeInputs(inputs: PostgresJobInput[], enforceCrossSourceDedupe = true): Promise<CrawlWriteResult> {
   if (!pool || inputs.length === 0) return { written: 0, added: 0, updated: 0, touched: 0, duplicates: 0, ids: [] };
   const totals: CrawlWriteResult = { written: 0, added: 0, updated: 0, touched: 0, duplicates: 0, ids: [] };
 
@@ -169,11 +169,11 @@ async function writeInputs(inputs: PostgresJobInput[]): Promise<CrawlWriteResult
       const dk = input.job._i?.dk || "";
       const current = byId.get(id);
       const duplicate = dk ? byDedupe.get(dk) : undefined;
-      if (dk && seenDedupe.has(dk)) { totals.duplicates++; continue; }
-      if (duplicate && duplicate.id !== id) {
+      if (enforceCrossSourceDedupe && dk && seenDedupe.has(dk)) { totals.duplicates++; continue; }
+      if (enforceCrossSourceDedupe && duplicate && duplicate.id !== id) {
         duplicateIds.add(duplicate.id);
         totals.duplicates++;
-        if (dk) seenDedupe.add(dk);
+        if (enforceCrossSourceDedupe && dk) seenDedupe.add(dk);
         continue;
       }
       if (dk) seenDedupe.add(dk);
@@ -336,7 +336,7 @@ export async function backfillRedisJobs(batchSize = 500): Promise<{
       } catch { missingRecords++; }
     }
     if (inputs.length) {
-      const result = await writeInputs(inputs);
+      const result = await writeInputs(inputs, false);
       written += result.written;
       loaded += inputs.length;
     }
@@ -433,7 +433,7 @@ export async function purgeRedisJobData(): Promise<Record<string, number>> {
   if (!verification.safeToCutover) throw new Error("Refusing Redis job purge: run db:backfill again and resolve missing Redis/PostgreSQL records or descriptions first.");
   const prefix = config.prefix;
   const removed: Record<string, number> = {};
-  for (const group of ["job", "jd", "z"]) removed[group] = await unlinkPattern(`${prefix}:${group}:*`);
+  for (const group of ["job", "jd", "z", "qc"]) removed[group] = await unlinkPattern(`${prefix}:${group}:*`);
   removed.cos = await unlinkPattern(`${prefix}:cos:*`);
   removed.meta = await unlinkPattern(`${prefix}:meta:states:*`) + await unlinkPattern(`${prefix}:meta:cities:*`);
   for (const key of ["jh", "dk", "meta:sources", "meta:countries"]) {
