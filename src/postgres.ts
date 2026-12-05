@@ -399,7 +399,8 @@ export async function verifyRedisPostgres(batchSize = 1000) {
     for (let i = 0; i < ids.length; i++) {
       let validRecord = false;
       try {
-        const job = records[i] ? JSON.parse(records[i]) as StoredJob : null;
+        const record = records[i];
+        const job = record === null ? null : JSON.parse(record) as StoredJob;
         validRecord = !!job && job.id === ids[i] && !!job.title && !!job.location && !!job.source && !!job.url;
       } catch { validRecord = false; }
       if (!validRecord) missingRecords++;
