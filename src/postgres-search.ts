@@ -65,13 +65,13 @@ function buildTier(
   const exactParts: string[] = [];
   if (needExact) {
     if (city && want.regionWide) {
-      exactParts.push(`LOWER(COALESCE(location->>'city','')) = ANY(SELECT LOWER(UNNEST(${bind(exactNames)}::text[])))`);
+      exactParts.push(`LOWER(COALESCE(location->>'city','')) = ANY(${bind(exactNames.map(name => name.toLowerCase()))}::text[])`);
       exactParts.push(`location->>'country' = ${bind(cc ?? city.cc)}`);
     } else if (city) {
       exactParts.push(`LOWER(COALESCE(location->>'city','')) = LOWER(${bind(city.name)})`);
       exactParts.push(`location->>'country' = ${bind(cc ?? city.cc)}`);
     } else if (states.length) {
-      exactParts.push(`LOWER(COALESCE(location->>'state','')) = ANY(SELECT LOWER(UNNEST(${bind(states.map(s => s.name))}::text[])))`);
+      exactParts.push(`LOWER(COALESCE(location->>'state','')) = ANY(${bind(states.map(s => s.name.toLowerCase()))}::text[])`);
       const stateCountries = [...new Set(states.map(s => s.cc))];
       exactParts.push(`location->>'country' = ANY(${bind(stateCountries)}::text[])`);
     } else if (locWords.length) {
@@ -85,7 +85,7 @@ function buildTier(
   }
   const nearbyParts: string[] = [];
   if (needNearby && city && nearbyNames.length) {
-    nearbyParts.push(`LOWER(COALESCE(location->>'city','')) = ANY(SELECT LOWER(UNNEST(${bind(nearbyNames)}::text[])))`);
+    nearbyParts.push(`LOWER(COALESCE(location->>'city','')) = ANY(${bind(nearbyNames.map(name => name.toLowerCase()))}::text[])`);
     nearbyParts.push(`location->>'country' = ${bind(city.cc)}`);
     if (exactParts.length) nearbyParts.push(`NOT (${exactParts.join(" AND ")})`);
   }
