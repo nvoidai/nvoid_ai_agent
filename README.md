@@ -46,12 +46,13 @@ Backfill is idempotent and safe to rerun. It does not delete Redis records. Veri
 
 After verification succeeds, build the search indexes once, before API cutover:
 
+Execute `sql/002_postgres_job_indexes.sql` in database `career`, then run:
+
 ```sql
--- Run in database career
 ANALYZE monalisa.agent_jobs;
 ```
 
-Then execute `sql/002_postgres_job_indexes.sql` in database `career`. This index migration is intentionally separate so the multi-million-row backfill does not pay index-maintenance cost on every insert.
+This index migration is intentionally separate so the multi-million-row backfill does not pay index-maintenance cost on every insert.
 
 #### 3. Switch the existing API and crawler to PostgreSQL
 
