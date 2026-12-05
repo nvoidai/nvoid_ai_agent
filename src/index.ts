@@ -2,9 +2,10 @@ import { createApp } from "./app.js";
 import { assertConfig, config } from "./config.js";
 import { lastError, redis } from "./redis.js";
 import { startWorker } from "./worker/worker.js";
-import { closePostgres } from "./postgres.js";
+import { assertPostgresReady, closePostgres } from "./postgres.js";
 
 assertConfig();
+if (config.jobsStorageMode === "postgres") await assertPostgresReady();
 // fail fast with a readable reason instead of retrying silently forever
 try { await redis.ping(); } catch (e) {
   const reason = lastError || (e as Error).message, where = config.redisUrl.replace(/\/\/[^@/]*@/, "//***@");
