@@ -118,8 +118,9 @@ export async function removeJob(id: string, opts: { keepCompanySet?: boolean } =
     if (j._i.ck && !opts.keepCompanySet) p.srem(k("cos", j._i.ck), id);
   }
   p.del(k("job", id)).hdel(k("jh"), id);
-  await p.exec();
+  // Delete the mirror first: if PostgreSQL is unavailable, leave Redis intact so the worker can retry.
   await deletePostgresJob(id);
+  await p.exec();
   return !!j;
 }
 
