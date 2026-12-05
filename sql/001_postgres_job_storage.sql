@@ -42,7 +42,7 @@ ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS remote_countries JSONB 
 ALTER TABLE monalisa.agent_jobs ALTER COLUMN job_type TYPE TEXT USING job_type::text;
 ALTER TABLE monalisa.agent_jobs ALTER COLUMN level TYPE TEXT USING level::text;
 
-UPDATE monalisa.agent_jobs SET last_seen_at = COALESCE(last_seen_at, first_seen, NOW()) WHERE last_seen_at IS NULL;
+UPDATE monalisa.agent_jobs SET last_seen_at = COALESCE(first_seen, NOW());
 
 CREATE INDEX IF NOT EXISTS idx_agent_jobs_title_lower ON monalisa.agent_jobs (LOWER(title));
 CREATE INDEX IF NOT EXISTS idx_agent_jobs_title_fts ON monalisa.agent_jobs USING GIN (to_tsvector('simple', COALESCE(title,'')));
