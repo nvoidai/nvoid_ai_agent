@@ -3,6 +3,7 @@ import type { ChainableCommander } from "ioredis";
 import { config } from "./config.js";
 import { buildJob, isRejected } from "./indexing.js";
 import { k, redis } from "./redis.js";
+import { upsertPostgresJobs } from "./postgres.js";
 import type { RawJob, SourceRef, StoredJob } from "./types.js";
 
 /** Redis layout (all keys prefixed, see k()):
@@ -59,11 +60,12 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
     // phase 2: write
     const p2 = redis.pipeline();
     const replace: { job: StoredJob; hash: string; description: string }[] = [];
+    const postgresBatch: StoredJob[] = [];
     built.forEach((b, i) => {
       const oldHash = known[i * 2], dkId = known[i * 2 + 1], { job } = b;
       res.ids.push(job.id);
-      if (oldHash === b.hash) { p2.zadd(k("z", "lastseen"), now, job.id); if (job._i.ck) p2.sadd(k("cos", job._i.ck), job.id); res.touched++; return; }
-      if (oldHash) { replace.push(b); return; }
+      if (oldHash === b.hash) { p2.zadd(k("z", "lastseen"), now, job.id); if (job._i.ck) p2.sadd(k("cos", job._i.ck), job.id); postgresBatch.push(job); res.touched++; return; }
+      if (oldHash) { replace.push(b); postgresBatch.push(job); return; }
       if (dkId && dkId !== job.id) { p2.zadd(k("z", "lastseen"), "XX", now, dkId); res.duplicates++; return; }
       p2.set(k("job", job.id), JSON.stringify(job)).hset(k("jh"), job.id, b.hash).hset(k("dk"), job._i.dk, job.id);
       for (const key of zkeys(job)) p2.zadd(key, key === k("z", "lastseen") ? now : job._i.ts, job.id);
@@ -71,6 +73,7 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
       p2.sadd(k("meta", "sources"), job._i.src);
       for (const c of job._i.cc) p2.sadd(k("meta", "countries"), c);
       writeExtras(p2, job, b.description, true);
+      postgresBatch.push(job);
       res.added++;
     });
     await p2.exec();
@@ -84,6 +87,9 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
       writeExtras(p, b.job, b.description);
       await p.exec(); res.updated++;
     }
+    // PostgreSQL is an opt-in mirror. If configured, a write failure throws so
+    // the existing worker retries the ingestion task; Redis remains intact.
+    if (postgresBatch.length) await upsertPostgresJobs(postgresBatch);
   }
   if (res.duplicates || res.rejected) { // counted so /agent/stats can show how much junk and how many repeats were kept out
     const p = redis.pipeline(); if (res.duplicates) p.hincrby(k("stat"), "duplicates", res.duplicates);
