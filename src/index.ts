@@ -2,6 +2,7 @@ import { createApp } from "./app.js";
 import { assertConfig, config } from "./config.js";
 import { lastError, redis } from "./redis.js";
 import { startWorker } from "./worker/worker.js";
+import { closePostgres } from "./postgres.js";
 
 assertConfig();
 // fail fast with a readable reason instead of retrying silently forever
@@ -25,7 +26,7 @@ async function shutdown(sig: string) {
   console.log(`${sig}: shutting down`);
   server?.close();
   await worker?.stop();
-  await redis.quit().catch(() => {});
+  await Promise.allSettled([redis.quit(), closePostgres()]);
   process.exit(0);
 }
 process.on("SIGINT", () => shutdown("SIGINT")); process.on("SIGTERM", () => shutdown("SIGTERM"));
