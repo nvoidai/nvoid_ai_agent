@@ -10,16 +10,16 @@ import type { SearchParams, SearchResult } from "./search.js";
 
 interface SqlTier { name: "exact" | "nearby" | "remote" | "country" | "all"; where: string[]; values: unknown[]; count: number }
 const ANYWHERE = /^(worldwide|world wide|anywhere|global|globally|everywhere|world|any|all)$/i;
-const REMOTE_PREFIX = /^(?:fully\\s+)?remote(?:\\s+only)?\\b[\\s,\\-–—/|]*(.*)$/i;
+const REMOTE_PREFIX = /^(?:fully\s+)?remote(?:\s+only)?\b[\s,\-–—/|]*(.*)$/i;
 
 function splitTitleLocation(title: string, location?: string) {
   if (location?.trim()) return { title, location };
-  const m = title.match(/^(.+?)\\s+(?:jobs\\s+)?(?:in|near|at)\\s+([^,]+(?:,\\s*[^,]+)?)$/i);
+  const m = title.match(/^(.+?)\s+(?:jobs\s+)?(?:in|near|at)\s+([^,]+(?:,\s*[^,]+)?)$/i);
   if (m) {
     const w = resolveCity(m[2]);
     if (w.city || resolveCountry(m[2])) return { title: m[1].trim(), location: m[2].trim() };
   }
-  return { title: title.replace(/\\s+jobs?$/i, "").trim(), location };
+  return { title: title.replace(/\s+jobs?$/i, "").trim(), location };
 }
 
 function makeBase(heads: string[], p: SearchParams, notes: string[], countryCode?: string, currency?: string) {
