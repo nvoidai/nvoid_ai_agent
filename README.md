@@ -12,6 +12,20 @@ Collects public jobs from company career pages and open job feeds in **10 countr
 ```
 The API only reads Redis (milliseconds); a background worker keeps it full. Nothing is searched while a user waits.
 
+### Optional PostgreSQL mirror
+
+Redis remains the live search/index store in this release. To mirror every accepted crawler batch into the existing `medusa.agent_jobs` table, configure the namespaced `NVOID_JOBS_DATABASE_URL` variable. When it is unset, PostgreSQL is not contacted and the current Redis-only behavior is unchanged.
+
+New crawler batches are bulk-upserted into PostgreSQL after the Redis write. To copy jobs already present in Redis, run:
+
+```bash
+npm run db:backfill
+```
+
+The backfill is idempotent and does not delete or modify Redis data. A database connection failure leaves Redis data intact and the worker retries the ingestion task.
+
+For a real two-row insert/upsert check, use a dedicated test database containing the same `medusa.agent_jobs` table and set `NVOID_JOBS_TEST_DATABASE_URL` before running `npm run test:postgres`. The test removes its temporary rows. Do not point this test variable at production.
+
 ## The API
 
 Base URL `https://agent.nvoidai.com`. Every request: header `x-api-key: <API_KEY>` (or `Authorization: Bearer <API_KEY>`). Full spec: `docs/openapi.yaml`.
