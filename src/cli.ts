@@ -6,7 +6,7 @@ import { runDiscovery } from "./discover/index.js";
 import { listCompanies, loadSeedFile } from "./registry.js";
 import { forceDue, seedTasks, SCHED, syncBoardTasks } from "./worker/tasks.js";
 import { startWorker } from "./worker/worker.js";
-import { backfillRedisJobs, closePostgres, getPostgresUnresolved, isPostgresEnabled, isPostgresPrimary, purgeRedisJobData, verifyRedisPostgres } from "./postgres.js";
+import { assertPostgresReady, backfillRedisJobs, closePostgres, getPostgresUnresolved, isPostgresEnabled, isPostgresPrimary, purgeRedisJobData, verifyRedisPostgres } from "./postgres.js";
 
 const [cmd, ...a] = process.argv.slice(2);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -44,6 +44,20 @@ if (cmd === "crawl") {
   console.log(`${await loadSeedFile()} companies from ${config.companiesFile}`);
   console.log(await runDiscovery({ log: console.log })); console.log(`${await syncBoardTasks()} company boards queued`);
 } else if (cmd === "stats") console.log(JSON.stringify(await buildStats(), null, 2));
+else if (cmd === "db:migrate") {
+  if (!isPostgresEnabled()) {
+    console.error("PostgreSQL is disabled. Set NVOID_JOBS_DATABASE_URL, then run npm run db:migrate.");
+    process.exitCode = 1;
+  } else {
+    try {
+      await assertPostgresReady();
+      console.log("PostgreSQL schema is ready: career.monalisa.agent_jobs.");
+    } catch (error) {
+      console.error("PostgreSQL schema migration failed:", (error as Error).message);
+      process.exitCode = 1;
+    }
+  }
+}
 else if (cmd === "db:backfill") {
   if (!isPostgresEnabled()) {
     console.error("PostgreSQL is disabled. Set NVOID_JOBS_DATABASE_URL, then run npm run db:backfill.");
