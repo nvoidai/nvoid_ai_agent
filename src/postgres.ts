@@ -1,17 +1,24 @@
-import { Pool } from "pg";
+import { gunzipSync } from "node:zlib";
+import { Pool, type QueryResult } from "pg";
 import { config } from "./config.js";
 import { getCountry } from "./geo.js";
 import { k, redis } from "./redis.js";
-import type { StoredJob } from "./types.js";
+import type { IndexRefs, StoredJob } from "./types.js";
 
-/**
- * Optional PostgreSQL mirror.
- *
- * Redis remains the live search/index store for the current release. PostgreSQL
- * receives the same normalized records in batches when NVOID_JOBS_DATABASE_URL is set.
- * With NVOID_JOBS_DATABASE_URL unset, every function here is a no-op except the explicit
- * backfill command, so existing deployments retain their current behavior.
- */
+export interface PostgresJobInput {
+  job: StoredJob;
+  description?: string | null;
+  hash?: string | null;
+}
+export interface CrawlWriteResult {
+  written: number;
+  added: number;
+  updated: number;
+  touched: number;
+  duplicates: number;
+  ids: string[];
+}
+
 const pool = config.databaseUrl
   ? new Pool({
       connectionString: config.databaseUrl,
@@ -22,160 +29,385 @@ const pool = config.databaseUrl
     })
   : null;
 
-pool?.on("error", (error) => {
-  console.error("postgres idle-client error:", error.message);
-});
+pool?.on("error", (error) => console.error("postgres idle-client error:", error.message));
 
 export const isPostgresEnabled = (): boolean => pool !== null;
+export const isPostgresPrimary = (): boolean => config.jobsStorageMode === "postgres";
 
-type AgentJobRow = [
-  string, string, string | null, string, boolean, string | null, string | null,
-  string | null, string | null, number | null, string | null, string,
-  string, string | null, string, string | null, string, string, string
-];
+export async function pgQuery<T = any>(sql: string, values: unknown[] = []): Promise<QueryResult<T>> {
+  if (!pool) throw new Error("PostgreSQL is disabled. Configure NVOID_JOBS_DATABASE_URL.");
+  return pool.query<T>(sql, values);
+}
 
-const JSONB_POSITIONS = new Set([3, 8, 10, 11, 16]);
+export async function assertPostgresReady(): Promise<void> {
+  if (!pool) throw new Error("NVOID_JOBS_DATABASE_URL is required for PostgreSQL storage mode.");
+  const r = await pool.query(`
+    SELECT current_database() AS database,
+           to_regclass('monalisa.agent_jobs') AS jobs_table
+  `);
+  if (r.rows[0]?.database !== "career") {
+    throw new Error(`PostgreSQL must connect to database career; current database is ${r.rows[0]?.database}`);
+  }
+  if (!r.rows[0]?.jobs_table) throw new Error("PostgreSQL table monalisa.agent_jobs was not found.");
+  const required = [
+    "id","title","company","location","remote","work_mode","job_type","level","experience",
+    "notice_period_days","salary","skills","summary","posted_at","first_seen","valid_through",
+    "source","url","apply_url","description","quality","last_seen_at","dedupe_key",
+    "content_hash","board_key","remote_countries",
+  ];
+  const columns = await pool.query(`
+    SELECT column_name FROM information_schema.columns
+    WHERE table_schema = 'monalisa' AND table_name = 'agent_jobs'
+  `);
+  const found = new Set(columns.rows.map((x: {column_name:string}) => x.column_name));
+  const missing = required.filter((name) => !found.has(name));
+  if (missing.length) throw new Error("PostgreSQL schema migration required; missing columns: " + missing.join(", "));
+}
+
+const JSONB_POSITIONS = new Set([3, 8, 10, 11, 16, 25]);
 const COLUMNS = [
-  "id", "title", "company", "location", "remote", "work_mode", "job_type",
-  "level", "experience", "notice_period_days", "salary", "skills", "summary",
-  "posted_at", "first_seen", "valid_through", "source", "url", "apply_url",
+  "id","title","company","location","remote","work_mode","job_type","level","experience",
+  "notice_period_days","salary","skills","summary","posted_at","first_seen","valid_through",
+  "source","url","apply_url","description","quality","last_seen_at","dedupe_key",
+  "content_hash","board_key","remote_countries",
 ] as const;
 
 function jsonValue(value: unknown): string | null {
   return value === null || value === undefined ? null : JSON.stringify(value);
 }
+const iso = (value: unknown): string | null => {
+  if (value === null || value === undefined) return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+};
+function parseJson<T>(value: unknown, fallback: T): T {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "string") { try { return JSON.parse(value) as T; } catch { return fallback; } }
+  return value as T;
+}
 
-/** Convert the internal crawler record to the exact public JSON shape used by agent_jobs.location. */
-export function toAgentJobRow(job: StoredJob): AgentJobRow {
-  const countryCode = job.location.countryCode;
+/** Maps the database record back to the stored/API model. Internal Redis index fields are no longer required by API reads. */
+export function fromPostgresRow(row: Record<string, any>): StoredJob {
+  const location = parseJson<any>(row.location, {});
+  const skills = parseJson<string[]>(row.skills, []);
+  const source = parseJson<any>(row.source, { id: "unknown", name: "Unknown", type: "unknown" });
+  const postedAt = iso(row.posted_at);
+  const firstSeen = iso(row.first_seen) ?? new Date().toISOString();
+  const countryCode = location.country ?? location.countryCode ?? null;
+  const _i: IndexRefs = {
+    tok: [], loc: [], city: [], region: [], cc: countryCode ? [countryCode] : [],
+    skill: skills, co: "", src: source.id ?? "unknown",
+    ts: Date.parse(postedAt ?? firstSeen), dk: row.dedupe_key ?? "",
+    ck: row.board_key ?? undefined, st: "", jt: row.job_type ?? "",
+    wm: row.work_mode ?? "", lv: row.level ?? "",
+    sal: undefined, ir: parseJson<string[]>(row.remote_countries, []),
+  };
+  return {
+    id: String(row.id), title: String(row.title), company: row.company ?? null,
+    location: {
+      raw: location.raw ?? "", city: location.city ?? null, state: location.state ?? null,
+      stateSlug: location.stateSlug ?? null, countryCode,
+    },
+    remote: Boolean(row.remote), skills,
+    summary: row.summary ?? "", postedAt, employmentType: row.job_type ?? null,
+    salary: parseJson(row.salary, null), noticePeriodDays: row.notice_period_days ?? null,
+    workMode: row.work_mode ?? null, level: row.level ?? null,
+    experience: parseJson(row.experience, null), quality: Number(row.quality ?? 0),
+    validThrough: iso(row.valid_through), source, url: row.url,
+    applyUrl: row.apply_url ?? row.url, firstSeen, _i,
+  };
+}
+
+function toRow(input: PostgresJobInput): unknown[] {
+  const { job } = input;
+  const cc = job.location.countryCode;
   const location = {
     raw: job.location.raw,
     city: job.location.city,
     state: job.location.state,
-    country: countryCode,
-    countryName: countryCode ? getCountry(countryCode)?.name ?? null : null,
+    country: cc,
+    countryName: cc ? getCountry(cc)?.name ?? null : null,
   };
-
   return [
-    job.id,
-    job.title,
-    job.company,
-    JSON.stringify(location),
-    job.remote,
-    job.workMode,
-    job.employmentType,
-    job.level,
-    jsonValue(job.experience),
-    job.noticePeriodDays ?? null,
-    jsonValue(job.salary),
-    JSON.stringify(job.skills ?? []),
-    job.summary ?? "",
-    job.postedAt,
-    job.firstSeen,
-    job.validThrough,
-    JSON.stringify(job.source),
-    job.url,
-    job.applyUrl,
+    job.id, job.title, job.company, JSON.stringify(location), job.remote,
+    job.workMode, job.employmentType, job.level, jsonValue(job.experience),
+    job.noticePeriodDays ?? null, jsonValue(job.salary), JSON.stringify(job.skills ?? []),
+    job.summary ?? "", job.postedAt, job.firstSeen, job.validThrough,
+    JSON.stringify(job.source), job.url, job.applyUrl,
+    input.description ?? "", job.quality ?? null, new Date().toISOString(),
+    job._i?.dk || null, input.hash ?? null, job._i?.ck ?? null,
+    JSON.stringify(job._i?.ir ?? []),
   ];
 }
 
-/**
- * Bulk insert/update the jobs already accepted by the existing Redis ingestion
- * pipeline. Each SQL statement is atomic; chunks avoid oversized SQL requests.
- */
-export async function upsertPostgresJobs(jobs: StoredJob[]): Promise<number> {
-  if (!pool || jobs.length === 0) return 0;
+async function writeInputs(inputs: PostgresJobInput[]): Promise<CrawlWriteResult> {
+  if (!pool || inputs.length === 0) return { written: 0, added: 0, updated: 0, touched: 0, duplicates: 0, ids: [] };
+  const totals: CrawlWriteResult = { written: 0, added: 0, updated: 0, touched: 0, duplicates: 0, ids: [] };
 
-  const batchSize = 250;
-  let written = 0;
+  // Small bounded batches keep SQL statements below PostgreSQL's parameter limit.
+  for (let offset = 0; offset < inputs.length; offset += 150) {
+    const batch = inputs.slice(offset, offset + 150);
+    const ids = batch.map(x => x.job.id);
+    const dedupeKeys = [...new Set(batch.map(x => x.job._i?.dk).filter((x): x is string => !!x))];
+    const existing = await pool.query(
+      `SELECT id, dedupe_key, content_hash FROM monalisa.agent_jobs
+       WHERE id = ANY($1::varchar[]) OR dedupe_key = ANY($2::varchar[])`,
+      [ids, dedupeKeys],
+    );
+    const byId = new Map<string, any>();
+    const byDedupe = new Map<string, any>();
+    for (const row of existing.rows) {
+      byId.set(row.id, row);
+      if (row.dedupe_key && !byDedupe.has(row.dedupe_key)) byDedupe.set(row.dedupe_key, row);
+    }
 
-  for (let offset = 0; offset < jobs.length; offset += batchSize) {
-    const batch = jobs.slice(offset, offset + batchSize);
-    const values: any[] = [];
-
-    const rows = batch.map((job) => {
-      const row = toAgentJobRow(job);
-      const rowOffset = values.length;
-      values.push(...row);
-
-      const placeholders = row.map((_, index) => {
-        const position = rowOffset + index;
-        const marker = `$${position + 1}`;
-        return JSONB_POSITIONS.has(index) ? `${marker}::jsonb` : marker;
+    const accepted: PostgresJobInput[] = [];
+    const seenDedupe = new Set<string>();
+    const duplicateIds = new Set<string>();
+    for (const input of batch) {
+      const id = input.job.id;
+      const dk = input.job._i?.dk || "";
+      const current = byId.get(id);
+      const duplicate = dk ? byDedupe.get(dk) : undefined;
+      if (dk && seenDedupe.has(dk)) { totals.duplicates++; continue; }
+      if (duplicate && duplicate.id !== id) {
+        duplicateIds.add(duplicate.id);
+        totals.duplicates++;
+        if (dk) seenDedupe.add(dk);
+        continue;
+      }
+      if (dk) seenDedupe.add(dk);
+      accepted.push(input);
+      totals.ids.push(id);
+      if (!current) totals.added++;
+      else if (input.hash && current.content_hash === input.hash) totals.touched++;
+      else totals.updated++;
+    }
+    if (duplicateIds.size) {
+      await pool.query(
+        "UPDATE monalisa.agent_jobs SET last_seen_at = NOW() WHERE id = ANY($1::varchar[])",
+        [[...duplicateIds]],
+      );
+    }
+    for (let start = 0; start < accepted.length; start += 100) {
+      const rows = accepted.slice(start, start + 100);
+      const values: unknown[] = [];
+      const tuples = rows.map(input => {
+        const row = toRow(input);
+        const begin = values.length;
+        values.push(...row);
+        return `(${row.map((_, index) => {
+          const position = begin + index;
+          const marker = `$${position + 1}`;
+          return JSONB_POSITIONS.has(index) ? `${marker}::jsonb` : marker;
+        }).join(", ")})`;
       });
-      return `(${placeholders.join(", ")})`;
-    });
-
-    const updates = COLUMNS
-      .filter((column) => column !== "id" && column !== "first_seen")
-      .map((column) => `${column} = EXCLUDED.${column}`);
-    updates.push("first_seen = LEAST(existing.first_seen, EXCLUDED.first_seen)");
-
-    const sql = `
-      INSERT INTO monalisa.agent_jobs AS existing (${COLUMNS.join(", ")})
-      VALUES ${rows.join(", ")}
-      ON CONFLICT (id) DO UPDATE SET
-        ${updates.join(", ")}
-    `;
-
-    const result = await pool.query(sql, values);
-    written += result.rowCount ?? batch.length;
+      const updates = COLUMNS
+        .filter(column => column !== "id" && column !== "first_seen")
+        .map(column => {
+          if (column === "description") return "description = CASE WHEN EXCLUDED.description <> '' THEN EXCLUDED.description ELSE existing.description END";
+          if (column === "content_hash") return "content_hash = COALESCE(EXCLUDED.content_hash, existing.content_hash)";
+          if (column === "last_seen_at") return "last_seen_at = GREATEST(existing.last_seen_at, EXCLUDED.last_seen_at)";
+          return `${column} = EXCLUDED.${column}`;
+        });
+      updates.push("first_seen = LEAST(existing.first_seen, EXCLUDED.first_seen)");
+      const result = await pool.query(`
+        INSERT INTO monalisa.agent_jobs AS existing (${COLUMNS.join(", ")})
+        VALUES ${tuples.join(", ")}
+        ON CONFLICT (id) DO UPDATE SET ${updates.join(", ")}
+      `, values);
+      totals.written += result.rowCount ?? rows.length;
+    }
   }
-
-  return written;
+  return totals;
 }
 
-/**
- * One-time, restart-safe backfill of the current Redis job set into PostgreSQL.
- * It never deletes or modifies Redis keys. ZSCAN avoids offset pagination while
- * the crawler is still adding jobs; duplicate visits are safe because upserts
- * are idempotent.
- */
-export async function backfillRedisJobs(batchSize = 500): Promise<{ scanned: number; written: number }> {
-  if (!pool) {
-    throw new Error("PostgreSQL is disabled. Configure NVOID_JOBS_DATABASE_URL before running db:backfill.");
-  }
+/** Bulk writer used by Redis mirroring, historical backfill and the PostgreSQL-primary crawler. */
+export async function upsertPostgresJobs(jobs: StoredJob[], descriptions = new Map<string, string>(), hashes = new Map<string, string>()): Promise<number> {
+  const result = await writeInputs(jobs.map(job => ({
+    job, description: descriptions.get(job.id) ?? "", hash: hashes.get(job.id) ?? null,
+  })));
+  return result.written;
+}
+export async function upsertPostgresCrawlJobs(inputs: PostgresJobInput[]): Promise<CrawlWriteResult> {
+  return writeInputs(inputs);
+}
 
-  let cursor = "0";
-  let scanned = 0;
-  let written = 0;
+export async function getPostgresStoredJob(id: string): Promise<StoredJob | null> {
+  if (!pool) return null;
+  const r = await pool.query("SELECT * FROM monalisa.agent_jobs WHERE id = $1 LIMIT 1", [id]);
+  return r.rows[0] ? fromPostgresRow(r.rows[0]) : null;
+}
+export async function getPostgresDescription(id: string): Promise<string | null> {
+  if (!pool) return null;
+  const r = await pool.query("SELECT description FROM monalisa.agent_jobs WHERE id = $1 LIMIT 1", [id]);
+  return r.rows[0]?.description ?? null;
+}
+export async function deletePostgresJob(id: string): Promise<boolean> {
+  if (!pool) return false;
+  const r = await pool.query("DELETE FROM monalisa.agent_jobs WHERE id = $1", [id]);
+  return (r.rowCount ?? 0) > 0;
+}
+export async function reconcilePostgresBoard(ck: string, seen: Set<string>): Promise<number> {
+  if (!pool) throw new Error("PostgreSQL is disabled.");
+  const ids = [...seen];
+  const r = ids.length
+    ? await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1 AND NOT (id = ANY($2::varchar[]))", [ck, ids])
+    : await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1", [ck]);
+  return r.rowCount ?? 0;
+}
+export async function sweepPostgresExpired(cutoff: number): Promise<number> {
+  if (!pool) throw new Error("PostgreSQL is disabled.");
+  const r = await pool.query("DELETE FROM monalisa.agent_jobs WHERE last_seen_at < $1", [new Date(cutoff)]);
+  return r.rowCount ?? 0;
+}
+export async function countPostgresJobs(): Promise<number> {
+  if (!pool) throw new Error("PostgreSQL is disabled.");
+  const r = await pool.query("SELECT COUNT(*)::bigint AS total FROM monalisa.agent_jobs");
+  return Number(r.rows[0].total);
+}
+export async function getPostgresUnresolved(limit = 40_000) {
+  if (!pool) throw new Error("PostgreSQL is disabled.");
+  return pool.query(`
+    SELECT id,title,company,location,remote,job_type,work_mode,level,experience,
+           notice_period_days,salary,skills,summary,posted_at,first_seen,valid_through,
+           source,url,apply_url,description,quality,last_seen_at,dedupe_key,content_hash,
+           board_key,remote_countries
+    FROM monalisa.agent_jobs
+    WHERE COALESCE(location->>'country','') = ''
+    ORDER BY first_seen DESC LIMIT $1
+  `, [limit]);
+}
+export async function getPostgresStats() {
+  if (!pool) throw new Error("PostgreSQL is disabled.");
+  const [totals, countries, sources] = await Promise.all([
+    pool.query(`
+      SELECT COUNT(*)::bigint AS jobs,
+        COUNT(*) FILTER (WHERE COALESCE(posted_at, first_seen) >= NOW() - INTERVAL '1 day')::bigint AS d1,
+        COUNT(*) FILTER (WHERE COALESCE(posted_at, first_seen) >= NOW() - INTERVAL '7 days')::bigint AS d7,
+        COUNT(*) FILTER (WHERE COALESCE(posted_at, first_seen) >= NOW() - INTERVAL '30 days')::bigint AS d30
+      FROM monalisa.agent_jobs
+    `),
+    pool.query(`
+      SELECT location->>'country' AS code, COUNT(*)::bigint AS jobs,
+        COUNT(*) FILTER (WHERE COALESCE(posted_at, first_seen) >= NOW() - INTERVAL '1 day')::bigint AS d1,
+        COUNT(DISTINCT NULLIF(location->>'state',''))::bigint AS states,
+        COUNT(DISTINCT NULLIF(location->>'city',''))::bigint AS cities,
+        COUNT(*) FILTER (WHERE salary IS NOT NULL)::bigint AS with_salary
+      FROM monalisa.agent_jobs
+      GROUP BY location->>'country'
+    `),
+    pool.query(`
+      SELECT COALESCE(source->>'id','unknown') AS id, COUNT(*)::bigint AS jobs
+      FROM monalisa.agent_jobs GROUP BY source->>'id'
+    `),
+  ]);
+  return { totals: totals.rows[0], countries: countries.rows, sources: sources.rows };
+}
 
+export async function backfillRedisJobs(batchSize = 500): Promise<{
+  scanned: number; loaded: number; written: number; missingRecords: number; missingDescriptions: number;
+}> {
+  if (!pool) throw new Error("PostgreSQL is disabled. Configure NVOID_JOBS_DATABASE_URL before running db:backfill.");
+  await assertPostgresReady();
+  let cursor = "0", scanned = 0, loaded = 0, written = 0, missingRecords = 0, missingDescriptions = 0;
   do {
     const [nextCursor, members] = await redis.zscan(k("z", "all"), cursor, "COUNT", batchSize);
     cursor = nextCursor;
-
     const ids = members.filter((_value, index) => index % 2 === 0);
-    if (ids.length === 0) continue;
-
-    const records = await redis.mget(ids.map((id) => k("job", id)));
-    const jobs: StoredJob[] = [];
-
-    for (const record of records) {
-      if (!record) continue;
+    if (!ids.length) continue;
+    const records = await redis.mget(ids.map(id => k("job", id)));
+    const hashes = await redis.hmget(k("jh"), ...ids);
+    const descriptions = await Promise.all(ids.map(async id => {
+      const buffer = await redis.getBuffer(k("jd", id));
+      if (!buffer) return "";
+      try { return gunzipSync(buffer).toString("utf8"); } catch { return ""; }
+    }));
+    const inputs: PostgresJobInput[] = [];
+    for (let i = 0; i < ids.length; i++) {
+      const record = records[i];
+      if (!record) { missingRecords++; continue; }
       try {
         const job = JSON.parse(record) as StoredJob;
-        if (job.id && job.title && job.location && job.source && job.url) jobs.push(job);
-      } catch {
-        // Ignore one malformed legacy Redis record and continue the backfill.
-      }
+        if (!job.id || !job.title || !job.location || !job.source || !job.url) { missingRecords++; continue; }
+        if (!descriptions[i]) missingDescriptions++;
+        inputs.push({ job, description: descriptions[i], hash: hashes[i] ?? null });
+      } catch { missingRecords++; }
     }
-
-    if (jobs.length) written += await upsertPostgresJobs(jobs);
+    if (inputs.length) {
+      const result = await writeInputs(inputs);
+      written += result.written;
+      loaded += inputs.length;
+    }
     scanned += ids.length;
-
     if (scanned > 0 && scanned % 10_000 < ids.length) {
-      console.log(`PostgreSQL backfill: scanned ${scanned.toLocaleString()} Redis records; wrote ${written.toLocaleString()} rows`);
+      console.log(`PostgreSQL backfill: scanned ${scanned.toLocaleString()} Redis IDs; loaded ${loaded.toLocaleString()}; wrote ${written.toLocaleString()}; missing records ${missingRecords.toLocaleString()}; missing descriptions ${missingDescriptions.toLocaleString()}`);
     }
   } while (cursor !== "0");
-
-  return { scanned, written };
+  return { scanned, loaded, written, missingRecords, missingDescriptions };
 }
 
-/** Keep the PostgreSQL mirror aligned when Redis expires or closes a job. */
-export async function deletePostgresJob(id: string): Promise<boolean> {
-  if (!pool) return false;
-  const result = await pool.query("DELETE FROM monalisa.agent_jobs WHERE id = $1", [id]);
-  return (result.rowCount ?? 0) > 0;
+export async function verifyRedisPostgres(batchSize = 1000) {
+  if (!pool) throw new Error("PostgreSQL is disabled.");
+  await assertPostgresReady();
+  const indexed = await redis.zcard(k("z", "all"));
+  let cursor = "0", scanned = 0, missingRecords = 0, missingRows = 0, missingDescriptions = 0;
+  do {
+    const [nextCursor, members] = await redis.zscan(k("z", "all"), cursor, "COUNT", batchSize);
+    cursor = nextCursor;
+    const ids = members.filter((_value, index) => index % 2 === 0);
+    if (!ids.length) continue;
+    const records = await redis.mget(ids.map(id => k("job", id)));
+    const descriptions = await Promise.all(ids.map(id => redis.exists(k("jd", id))));
+    const found = await pool.query("SELECT id, description FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])", [ids]);
+    const byId = new Map<string, any>(found.rows.map(row => [row.id, row]));
+    for (let i = 0; i < ids.length; i++) {
+      if (!records[i]) missingRecords++;
+      const db = byId.get(ids[i]);
+      if (!db) missingRows++;
+      else if (descriptions[i] && !db.description) missingDescriptions++;
+    }
+    scanned += ids.length;
+  } while (cursor !== "0");
+  const [total, descCount, countries] = await Promise.all([
+    pool.query("SELECT COUNT(*)::bigint AS total FROM monalisa.agent_jobs"),
+    pool.query("SELECT COUNT(*)::bigint AS total FROM monalisa.agent_jobs WHERE COALESCE(description,'') <> ''"),
+    pool.query("SELECT location->>'country' AS country, COUNT(*)::bigint AS jobs FROM monalisa.agent_jobs GROUP BY 1 ORDER BY 2 DESC"),
+  ]);
+  return {
+    redisIndexed: indexed, redisScanned: scanned, redisMissingRecords: missingRecords,
+    postgresRows: Number(total.rows[0].total), redisIdsMissingInPostgres: missingRows,
+    redisDescriptionsMissingInPostgres: missingDescriptions,
+    postgresRowsWithDescription: Number(descCount.rows[0].total), byCountry: countries.rows,
+    safeToCutover: missingRecords === 0 && missingRows === 0 && missingDescriptions === 0,
+  };
+}
+
+async function unlinkPattern(pattern: string): Promise<number> {
+  let cursor = "0", removed = 0;
+  do {
+    const [next, keys] = await redis.scan(cursor, "MATCH", pattern, "COUNT", 1000);
+    cursor = next;
+    if (keys.length) { await redis.unlink(...keys); removed += keys.length; }
+  } while (cursor !== "0");
+  return removed;
+}
+
+/** Remove only job records and job search indexes. Queue, scheduler, rate limits, runs and company registry remain. */
+export async function purgeRedisJobData(): Promise<Record<string, number>> {
+  if (!pool || !isPostgresPrimary()) throw new Error("Refusing Redis job purge: set NVOID_JOBS_STORAGE_MODE=postgres and restart after a verified backfill.");
+  const verification = await verifyRedisPostgres();
+  if (!verification.safeToCutover) throw new Error("Refusing Redis job purge: run db:backfill again and resolve missing Redis/PostgreSQL records or descriptions first.");
+  const prefix = config.prefix;
+  const removed: Record<string, number> = {};
+  for (const group of ["job", "jd", "z"]) removed[group] = await unlinkPattern(`${prefix}:${group}:*`);
+  removed.cos = await unlinkPattern(`${prefix}:cos:*`);
+  removed.meta = await unlinkPattern(`${prefix}:meta:states:*`) + await unlinkPattern(`${prefix}:meta:cities:*`);
+  for (const key of ["jh", "dk", "meta:sources", "meta:countries"]) {
+    const full = k(key);
+    if (await redis.exists(full)) { await redis.unlink(full); removed[key] = 1; } else removed[key] = 0;
+  }
+  return removed;
 }
 
 export async function closePostgres(): Promise<void> {
