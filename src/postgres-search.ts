@@ -95,7 +95,6 @@ function buildTier(
   const nearbyClause = nearbyParts.length ? `(${nearbyParts.join(" AND ")})` : "FALSE";
   if (!hasLocation) {
     if (name === "remote") where.push("remote = TRUE");
-    else if (remoteMode === "exclude") where.push("remote = FALSE");
   } else if (name === "exact") {
     where.push(exactClause);
   } else if (name === "nearby") {
