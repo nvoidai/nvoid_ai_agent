@@ -18,6 +18,10 @@ export const config = {
   trustProxy: e.TRUST_PROXY ?? "",
   ratePerMinute: num(e.RATE_PER_MINUTE, 600),
   publicBaseUrl: e.PUBLIC_BASE_URL ?? "https://nvoidai.com",
+  // ---- optional PostgreSQL mirror (disabled unless DATABASE_URL is explicitly set)
+  databaseUrl: e.DATABASE_URL ?? "",
+  pgPoolMax: num(e.PG_POOL_MAX, 5),
+  pgConnectionTimeoutMs: num(e.PG_CONNECTION_TIMEOUT_MS, 5000),
   // ---- redis
   redisUrl: e.REDIS_URL ?? "redis://127.0.0.1:6379",
   prefix: e.REDIS_PREFIX ?? "nvoid",
