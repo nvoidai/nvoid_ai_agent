@@ -1,5 +1,5 @@
 import { gunzipSync } from "node:zlib";
-import { Pool, type QueryResult } from "pg";
+import { Pool, type QueryResult, type QueryResultRow } from "pg";
 import { config } from "./config.js";
 import { getCountry } from "./geo.js";
 import { k, redis } from "./redis.js";
@@ -34,7 +34,7 @@ pool?.on("error", (error) => console.error("postgres idle-client error:", error.
 export const isPostgresEnabled = (): boolean => pool !== null;
 export const isPostgresPrimary = (): boolean => config.jobsStorageMode === "postgres";
 
-export async function pgQuery<T = any>(sql: string, values: unknown[] = []): Promise<QueryResult<T>> {
+export async function pgQuery<T extends QueryResultRow = any>(sql: string, values: unknown[] = []): Promise<QueryResult<T>> {
   if (!pool) throw new Error("PostgreSQL is disabled. Configure NVOID_JOBS_DATABASE_URL.");
   return pool.query<T>(sql, values);
 }
@@ -379,7 +379,7 @@ export async function verifyRedisPostgres(batchSize = 1000) {
     postgresRows: Number(total.rows[0].total), redisIdsMissingInPostgres: missingRows,
     redisDescriptionsMissingInPostgres: missingDescriptions,
     postgresRowsWithDescription: Number(descCount.rows[0].total), byCountry: countries.rows,
-    safeToCutover: missingRecords === 0 && missingRows === 0 && missingDescriptions === 0,
+    safeToCutover: scanned === indexed && missingRecords === 0 && missingRows === 0 && missingDescriptions === 0,
   };
 }
 
