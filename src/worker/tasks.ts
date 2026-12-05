@@ -4,13 +4,13 @@ import { config } from "../config.js";
 import { crawlCompany } from "../crawl/crawler.js";
 import { runDiscovery } from "../discover/index.js";
 import { CITIES, resolveCity, resolveCountry } from "../geo.js";
-import { k, redis } from "../redis.js";
+import { query } from "../db.js";
+import { addTasks, bumpFails, clearFails, forceDue as forceDueTasks } from "../queue.js";
 import { getCompany, listCompanies, loadSeedFile } from "../registry.js";
 import { ALL_SOURCES, getSource, ref, type Source } from "../sources/index.js";
 import { sweepExpired, upsertJobs } from "../store.js";
 import type { Emit } from "../types.js";
 
-export const SCHED = () => k("sched");
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 export interface Outcome { found: number; added: number; status: string; nextMs: number; drop?: boolean }
 const jitter = (ms: number) => Math.round(ms * (0.9 + Math.random() * 0.2));
@@ -34,33 +34,32 @@ export function matrixTaskIds(): string[] {
   return out;
 }
 
-/** Make sure every recurring task exists in the queue. Adding is idempotent (ZADD NX): running it again never reschedules anything. */
+/** Make sure every recurring task exists in the queue. Adding is idempotent (INSERT ... ON CONFLICT DO NOTHING): running it again never reschedules anything. */
 export async function seedTasks(): Promise<{ boards: number; matrix: number }> {
   const now = Date.now();
-  const add = async (items: [string, number][]) => { for (let i = 0; i < items.length; i += 1000) { const p = redis.pipeline(); for (const [id, due] of items.slice(i, i + 1000)) p.zadd(SCHED(), "NX", due, id); await p.exec(); } };
   const fixed: [string, number][] = [["seed|", now], ["sweep|", now + HOUR], ["discover|cc", now + 30_000], ["discover|domains", now + 60_000], ...(config.webSearch ? [["discover|web", now + 5 * 60_000] as [string, number]] : [])];
   for (const s of ALL_SOURCES) if (s.bulk) fixed.push([`feed|${s.id}`, now]);
-  await add(fixed);
+  await addTasks(fixed);
   const boards = await syncBoardTasks();
   let matrix = 0;
-  if (config.matrixEnabled) { const ids = matrixTaskIds(); matrix = ids.length; await add(ids.map((id, i) => [id, now + 60_000 + i * 1500])); }
+  if (config.matrixEnabled) { const ids = matrixTaskIds(); matrix = ids.length; await addTasks(ids.map((id, i) => [id, now + 60_000 + i * 1500])); }
   return { boards, matrix };
 }
 export async function syncBoardTasks(): Promise<number> {
   const cos = await listCompanies(), now = Date.now();
-  for (let i = 0; i < cos.length; i += 1000) { const p = redis.pipeline(); for (const c of cos.slice(i, i + 1000)) p.zadd(SCHED(), "NX", now, `board|${c.key}`); await p.exec(); }
+  await addTasks(cos.map((c) => [`board|${c.key}`, now]));
   return cos.length;
 }
 
 /** A search the user made that found nothing: crawl it soon so the next person gets results. Rate-limited and de-duplicated. */
 export async function enqueueOnDemand(title: string, location?: string): Promise<boolean> {
   const hash = createHash("sha1").update(`${title.toLowerCase()}|${(location ?? "").toLowerCase()}`).digest("hex").slice(0, 14);
-  const bucket = k("ondemand", "n", String(Math.floor(Date.now() / HOUR)));
-  if ((await redis.get(k("ondemand", "done", hash))) || (await redis.incr(bucket)) > config.onDemandPerHour) return false;
-  await redis.expire(bucket, 7200);
-  await redis.hset(k("ondemand"), hash, JSON.stringify({ title, location }));
-  await redis.set(k("ondemand", "done", hash), "1", "EX", 6 * 3600);
-  return (await redis.zadd(SCHED(), "NX", Date.now(), `ondemand|${hash}`)) === 1;
+  const now = Date.now();
+  if ((await query(`SELECT 1 FROM ondemand WHERE hash = $1 AND done_until > $2`, [hash, now])).rowCount) return false;
+  const recent = Number((await query(`SELECT count(*) AS n FROM ondemand WHERE created_at > $1`, [now - HOUR])).rows[0].n);
+  if (recent >= config.onDemandPerHour) return false;
+  await query(`INSERT INTO ondemand (hash, title, location, created_at, done_until) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (hash) DO UPDATE SET title = EXCLUDED.title, location = EXCLUDED.location, created_at = EXCLUDED.created_at, done_until = EXCLUDED.done_until`, [hash, title, location ?? null, now, now + 6 * HOUR]);
+  return (await addTasks([[`ondemand|${hash}`, now]])) === 1;
 }
 
 function collector(src: Source, acc: { found: number; added: number }, ctx = {}): Emit {
@@ -82,7 +81,7 @@ export async function runTask(id: string): Promise<Outcome> {
       if (r.renamed) return { found: r.found, added: r.added, status: r.status, nextMs: 0, drop: true }; // its board now has its own task
       if (r.status === "no job board") return { found: 0, added: 0, status: r.status, nextMs: jitter(30 * DAY) }; // not an error: look again next month
       const bad = r.status !== "ok";
-      const fails = bad ? await redis.hincrby(k("sched", "fail"), id, 1) : (await redis.hdel(k("sched", "fail"), id), 0);
+      const fails = bad ? await bumpFails(id) : (await clearFails(id), 0);
       return { found: r.found, added: r.added, status: r.status, nextMs: bad ? Math.min(7 * DAY, HOUR * 2 ** Math.min(fails, 7)) : jitter(r.found > 0 ? config.hotBoardHours * HOUR : config.coldBoardDays * DAY) };
     }
     case "feed": {
@@ -98,14 +97,14 @@ export async function runTask(id: string): Promise<Outcome> {
       return { ...acc, status: "ok", nextMs: jitter(config.matrixRefreshDays * DAY) };
     }
     case "ondemand": {
-      const q = JSON.parse((await redis.hget(k("ondemand"), rest)) ?? "{}") as { title?: string; location?: string };
+      const q = (await query<{ title: string; location: string | null }>(`SELECT title, location FROM ondemand WHERE hash = $1`, [rest])).rows[0] ?? {} as { title?: string; location?: string | null };
       if (!q.title) return { found: 0, added: 0, status: "gone", nextMs: 365 * DAY };
-      const w = q.location ? resolveCity(q.location) : {}; const cc = (w as any).cc ?? resolveCountry(q.location)?.code;
+      const w = q.location ? resolveCity(q.location) : {}; const cc = (w as any).cc ?? resolveCountry(q.location ?? undefined)?.code;
       for (const s of ALL_SOURCES) {
         if (!s.search || (s.id === "web" && !config.webSearch) || (s.countries && (!cc || !s.countries.includes(cc)))) continue;
         try { await runSearch(s, q.title, cc, (w as any).city?.id, acc); } catch { /* one source failing never stops the rest */ }
       }
-      await redis.hdel(k("ondemand"), rest);
+      // the ondemand row stays: it de-duplicates repeats for 6 hours and counts toward the hourly limit
       return { ...acc, status: "ok", nextMs: 365 * DAY }; // one-shot: parked far in the future, then removed by the worker
     }
     case "discover": {
@@ -114,16 +113,10 @@ export async function runTask(id: string): Promise<Outcome> {
       return { found: boards, added: 0, status: "ok " + JSON.stringify(r).slice(0, 200), nextMs: jitter(config.discoverEveryDays * DAY) };
     }
     case "seed": { const n = await loadSeedFile(); const b = await syncBoardTasks(); return { found: n, added: b, status: "ok", nextMs: 6 * HOUR }; }
-    case "sweep": { const n = await sweepExpired(); return { found: 0, added: 0, status: `removed ${n} expired`, nextMs: HOUR }; }
+    case "sweep": { await query(`DELETE FROM rate_limit WHERE bucket < $1`, [Math.floor(Date.now() / 60_000) - 5]); const n = await sweepExpired(); return { found: 0, added: 0, status: `removed ${n} expired`, nextMs: HOUR }; }
     default: return { found: 0, added: 0, status: "unknown task type", nextMs: 365 * DAY };
   }
 }
 
 /** Make tasks of the given kinds due right now (used by `npm run crawl` and POST /agent/crawl/run). */
-export async function forceDue(kinds: string[]): Promise<number> {
-  const all = await redis.zrange(SCHED(), 0, -1);
-  const pick = all.filter((id) => kinds.includes(id.slice(0, id.indexOf("|"))));
-  const now = Date.now();
-  for (let i = 0; i < pick.length; i += 1000) { const p = redis.pipeline(); for (const id of pick.slice(i, i + 1000)) p.zadd(SCHED(), "XX", now, id); await p.exec(); }
-  return pick.length;
-}
+export const forceDue = forceDueTasks;

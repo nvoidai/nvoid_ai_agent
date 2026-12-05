@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Crawls public jobs worldwide into Redis and serves them through one API: /agent/crawl",
+  "description": "Crawls public jobs worldwide into PostgreSQL and serves them through one API: /agent/crawl",
   "engines": {
     "node": ">=22.13"
   },
@@ -21,14 +21,11 @@
     "unresolved": "tsx src/cli.ts unresolved",
     "search": "tsx src/cli.ts search",
     "test": "tsx test/normalize.test.ts && tsx test/pipeline.test.ts && tsx test/api.test.ts && tsx test/sources.test.ts && tsx test/postgres.test.ts",
-    "bench": "tsx scripts/bench.ts",
-    "db:backfill": "tsx src/cli.ts db:backfill",
-    "test:postgres": "tsx test/postgres.test.ts"
+    "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {
     "cheerio": "^1.0.0",
     "express": "^4.21.0",
-    "ioredis": "^5.4.1",
     "pg": "^8.16.3"
   },
   "devDependencies": {

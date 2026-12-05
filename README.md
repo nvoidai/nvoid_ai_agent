@@ -1,30 +1,33 @@
 # nvoid-jobs-agent
 
-Collects public jobs from company career pages and open job feeds in **10 countries**, cleans and de-duplicates them, keeps them in **Redis**, and serves them through **five endpoints**: search, job details, stats, and recommendations.
+Collects public jobs from company career pages and open job feeds in **10 countries**, cleans and de-duplicates them, keeps them in **PostgreSQL**, and serves them through **five endpoints**: search, job details, stats, and recommendations.
 
 **Countries:** India · United States · United Kingdom · Canada · Australia · Germany · Singapore · United Arab Emirates · Saudi Arabia · Pakistan — with every state / province / region (36 + 51 + 4 + 13 + 8 + 16 + 1 + 7 + 13 + 7) and 481 cities mapped to them.
 
 ```
  company job boards (Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable, ...)   ┐
- national job APIs (Germany: Bundesagentur für Arbeit, Singapore: MyCareersFuture)         ├─► worker ─► Redis ─► the 4 endpoints
- open feeds (The Muse, Remotive, Remote OK, WWR, Himalayas, Jobicy, Arbeitnow, ...)        │  (queue, clean,   (indexes)   (your apps send
+ national job APIs (Germany: Bundesagentur für Arbeit, Singapore: MyCareersFuture)         ├─► worker ─► PostgreSQL ─► the 4 endpoints
+ open feeds (The Muse, Remotive, Remote OK, WWR, Himalayas, Jobicy, Arbeitnow, ...)        │  (queue, clean,   (tables +    (your apps send
  public career pages with schema.org JobPosting                                            ┘   de-duplicate)                 x-api-key)
 ```
-The API only reads Redis (milliseconds); a background worker keeps it full. Nothing is searched while a user waits.
+The API only reads PostgreSQL (indexed queries, milliseconds); a background worker keeps it full. Nothing is searched while a user waits.
 
-### Optional PostgreSQL mirror
+### PostgreSQL is the only store
 
-Redis remains the live search/index store in this release. To mirror every accepted crawler batch into the existing `medusa.agent_jobs` table, configure the namespaced `NVOID_JOBS_DATABASE_URL` variable. When it is unset, PostgreSQL is not contacted and the current Redis-only behavior is unchanged.
+There is no Redis any more. Everything lives in one PostgreSQL schema (`NVOID_JOBS_PG_SCHEMA`, default `nvoid_agent`); the tables are created automatically on start (safe to run from several processes at once):
 
-New crawler batches are bulk-upserted into PostgreSQL after the Redis write. To copy jobs already present in Redis, run:
+| table | what | CRUD |
+|---|---|---|
+| `jobs` | one row per job: the full record (`data` jsonb), the full text, and indexed columns for every filter (title words, city, region, country, skill, state, type, mode, level, pay range, remote reach) | `upsertJobs` (create / update), `getStored` / `getDescription` / `searchJobs` (read), `removeJob` / `reconcileBoard` / `sweepExpired` (delete) |
+| `companies` | the company boards the crawler visits | `upsertCompany`, `getCompany`, `listCompanies`, `deleteCompany` |
+| `sched` | the crawl queue (several workers share it: `FOR UPDATE SKIP LOCKED`, leases bring back tasks of a crashed worker) | `addTasks`, `claimDue`, `reschedule`, `removeTask`, `forceDue` |
+| `ondemand`, `runs`, `kv`, `counters`, `rate_limit` | on-demand searches, the last 200 task runs, worker heartbeat, quality counters, API rate limit | |
 
-```bash
-npm run db:backfill
-```
+Set `NVOID_JOBS_DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DATABASE` (URL-encode special characters in the password: `@` is `%40`; add `?sslmode=require` if your server needs SSL). The database user needs permission to create the schema (or have an admin create it and grant it).
 
-The backfill is idempotent and does not delete or modify Redis data. A database connection failure leaves Redis data intact and the worker retries the ingestion task. With Docker Compose, run the backfill inside the worker container using `docker compose exec worker node dist/cli.js db:backfill`; the database URL is passed to the worker only.
+`medusa.agent_jobs` is still kept up to date in the public job shape, best effort and after the main write has committed, so a missing or locked table never stops crawling. Turn it off with `NVOID_JOBS_MIRROR_AGENT_JOBS=false`.
 
-For a real two-row insert/upsert check, use a dedicated test database containing the same `medusa.agent_jobs` table and set `NVOID_JOBS_TEST_DATABASE_URL` before running `npm run test:postgres`. The test removes its temporary rows. Do not point this test variable at production.
+Jobs that were only in Redis are not copied: the crawler fills PostgreSQL again from the same seeds and feeds (`npm run crawl`).
 
 ## The API
 
@@ -96,11 +99,10 @@ A job is stored only if it passes these rules (and `/agent/stats` → `quality` 
 
 ```bash
 npm install
-cp .env.example .env            # put API_KEY (and ADMIN_API_KEY) in it
-docker run -d --name redis -p 6379:6379 redis:7-alpine redis-server --appendonly yes --maxmemory 4gb --maxmemory-policy noeviction
+cp .env.example .env            # put API_KEY (and ADMIN_API_KEY) and NVOID_JOBS_DATABASE_URL in it
 npm run dev                     # API + crawler together
 ```
-or `docker compose up -d --build` (Redis + API + worker). Production: `npm run build`, then `npm start` (or `start:api` and `start:worker` as two processes). Node >= 22.13, Redis >= 6.2.
+or `docker compose up -d --build` (API + worker; PostgreSQL is your own server). Production: `npm run build`, then `npm start` (or `start:api` and `start:worker` as two processes). Node >= 22.13, PostgreSQL >= 12.
 
 First data: `npm run crawl` (every company board + feed now; it stops by itself) or `npm run crawl -- all` (also every skill x place task and board discovery: long). Then `npm run status` / `npm run stats`. The server crawls on its own schedule afterwards.
 
@@ -108,7 +110,7 @@ Main settings (all optional, see `.env.example`): `FOCUS_COUNTRIES` (default the
 
 ## Honest numbers: what "300,000 per country" needs
 
-**I could not reach the real job sites from where this was built**, so the crawlers are tested against a mock internet plus real Redis (`npm test`), using each service's documented response shape, not against the live sites. The first real numbers are the ones `GET /agent/stats` shows on your server: `countries[].jobs` against `target`. Show investors that live number, not a plan.
+**I could not reach the real job sites from where this was built**, so the crawlers are tested against a mock internet plus real PostgreSQL (`TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1:5432/postgres npm test`; every test file works in its own throw-away schema), using each service's documented response shape, not against the live sites. The first real numbers are the ones `GET /agent/stats` shows on your server: `countries[].jobs` against `target`. Show investors that live number, not a plan.
 
 What each country can realistically give from free public sources (an expectation, not a measurement):
 
@@ -124,7 +126,7 @@ What each country can realistically give from free public sources (an expectatio
 Naukri, LinkedIn, Indeed, Apna, Foundit, Bayt, Rozee and similar portals are **not crawled**: they need login, block bots and forbid scraping; one dated "300,000 per country" through them would be a legal risk, not an asset.
 The main lever is **more real employers**: add names to `seeds/*.txt` (`Name` or `Name | https://careers-url`); each adds its jobs. `/agent/stats` shows which countries lag.
 
-Sizing, measured with synthetic data (`npm run bench -- 60000`): 4.0 KB of Redis per job including a short full text (60,000 jobs = 235 MB), queries in 1 to 11 ms. Real descriptions are longer and add roughly 1-2 KB each (gzipped), so plan 5-6 KB per job: 4 GB holds ~700,000 jobs; 30 lakh jobs (3 lakh x 10 countries) would need ~16 GB.
+Sizing: the figures below were measured on the old Redis version. For PostgreSQL numbers run `npm run bench -- 60000` with `TEST_DATABASE_URL` set (30,000 synthetic jobs: about 2.9 KB per job including indexes, queries in 1 to 15 ms). Old Redis figures: 4.0 KB of Redis per job including a short full text (60,000 jobs = 235 MB), queries in 1 to 11 ms. Real descriptions are longer and add roughly 1-2 KB each (gzipped), so plan 5-6 KB per job: 4 GB holds ~700,000 jobs; 30 lakh jobs (3 lakh x 10 countries) would need ~16 GB.
 
 ## Files
 

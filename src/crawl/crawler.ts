@@ -1,6 +1,6 @@
 import { config, type AtsType } from "../config.js";
-import { k, redis } from "../redis.js";
-import { markCrawled, upsertCompany, type Company } from "../registry.js";
+import { addTasks, removeTask } from "../queue.js";
+import { deleteCompany, markCrawled, upsertCompany, type Company } from "../registry.js";
 import { reconcileBoard, upsertJobs } from "../store.js";
 import { ATS_TYPES, detectAts, fetchAts, probeAts } from "./ats.js";
 import { crawlGeneric } from "./generic.js";
@@ -30,8 +30,8 @@ export async function crawlCompany(c: Company): Promise<CrawlResult> {
       const oldKey = c.key;
       c = await upsertCompany({ ...c, atsType: p.type, atsToken: p.token });
       if (c.key !== oldKey) { // the board now has its own record: drop the name-only one so it is never probed again
-        await redis.hdel(k("co"), oldKey); await redis.zrem(k("sched"), `board|${oldKey}`);
-        await redis.zadd(k("sched"), "NX", Date.now() + config.hotBoardHours * 3_600_000, `board|${c.key}`);
+        await deleteCompany(oldKey); await removeTask(`board|${oldKey}`);
+        await addTasks([[`board|${c.key}`, Date.now() + config.hotBoardHours * 3_600_000]]);
         renamed = true;
       }
     }

@@ -1,27 +1,29 @@
-# docker compose up -d --build        (put API_KEY / ADMIN_API_KEY in a .env file next to this one)
+# docker compose up -d --build        (put API_KEY / ADMIN_API_KEY / NVOID_JOBS_DATABASE_URL in a .env file next to this one)
+# PostgreSQL is external (your own server): nothing else to run. Tables are created automatically on start.
 services:
-  redis:
-    image: redis:7-alpine
-    # noeviction: Redis must never silently throw jobs away to make room. ~5 KB per job (search record + full text): 4gb holds ~800k jobs. Set REDIS_MAXMEMORY for more.
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "${REDIS_MAXMEMORY:-4gb}", "--maxmemory-policy", "noeviction"]
-    volumes: ["redis-data:/data"]
-    restart: unless-stopped
   api:
     build: .
-    environment: { ROLE: api, REDIS_URL: "redis://redis:6379", NODE_ENV: production, API_KEY: "${API_KEY}", ADMIN_API_KEY: "${ADMIN_API_KEY:-}", TRUST_PROXY: "1" }
+    environment:
+      ROLE: api
+      NODE_ENV: production
+      API_KEY: "${API_KEY}"
+      ADMIN_API_KEY: "${ADMIN_API_KEY:-}"
+      TRUST_PROXY: "1"
+      NVOID_JOBS_DATABASE_URL: "${NVOID_JOBS_DATABASE_URL}"
+      NVOID_JOBS_PG_SCHEMA: "${NVOID_JOBS_PG_SCHEMA:-nvoid_agent}"
+      NVOID_JOBS_PG_POOL_MAX: "${NVOID_JOBS_PG_POOL_MAX:-10}"
+      NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS: "${NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS:-5000}"
+      NVOID_JOBS_MIRROR_AGENT_JOBS: "${NVOID_JOBS_MIRROR_AGENT_JOBS:-true}"
     ports: ["3100:3100"]
-    depends_on: [redis]
     restart: unless-stopped
   worker:
     build: .
     environment:
       ROLE: worker
-      REDIS_URL: "redis://redis:6379"
       WORKER_CONCURRENCY: "6"
-      NVOID_JOBS_DATABASE_URL: "${NVOID_JOBS_DATABASE_URL:-}"
-      NVOID_JOBS_PG_POOL_MAX: "${NVOID_JOBS_PG_POOL_MAX:-5}"
+      NVOID_JOBS_DATABASE_URL: "${NVOID_JOBS_DATABASE_URL}"
+      NVOID_JOBS_PG_SCHEMA: "${NVOID_JOBS_PG_SCHEMA:-nvoid_agent}"
+      NVOID_JOBS_PG_POOL_MAX: "${NVOID_JOBS_PG_POOL_MAX:-10}"
       NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS: "${NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS:-5000}"
-    depends_on: [redis]
+      NVOID_JOBS_MIRROR_AGENT_JOBS: "${NVOID_JOBS_MIRROR_AGENT_JOBS:-true}"
     restart: unless-stopped
-volumes:
-  redis-data:

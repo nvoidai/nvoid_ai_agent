@@ -5,7 +5,7 @@ import { config } from "./config.js";
 import { getCountry, resolveCity, resolveCountry } from "./geo.js";
 import { JOB_TYPES, parseNotice, WORK_MODES } from "./normalize.js";
 import { recommend } from "./recommend.js";
-import { k, redis } from "./redis.js";
+import { ping, query } from "./db.js";
 import { searchJobs, type SearchParams } from "./search.js";
 import { buildStats } from "./stats.js";
 import { getDescription, getStored } from "./store.js";
@@ -96,7 +96,7 @@ export function createApp() {
   app.use((_req, res, next) => { res.setHeader("x-content-type-options", "nosniff"); next(); });
 
   // unauthenticated, reveals nothing: for load balancers and uptime checks (the real health report is GET /agent/stats)
-  app.get("/health", async (_req, res) => { try { await redis.ping(); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); } });
+  app.get("/health", async (_req, res) => { try { await ping(); res.json({ ok: true }); } catch { res.status(503).json({ ok: false }); } });
 
   app.use((req, res, next) => {
     if (config.corsOrigin) {
@@ -106,7 +106,7 @@ export function createApp() {
     next();
   });
 
-  // ---- auth + rate limit (shared across API instances through Redis). Send the key as  x-api-key: <key>  or  Authorization: Bearer <key>
+  // ---- auth + rate limit (shared across API instances through PostgreSQL). Send the key as  x-api-key: <key>  or  Authorization: Bearer <key>
   app.use(async (req, res, next) => {
     const bearer = /^Bearer\s+(.+)$/i.exec(req.header("authorization") ?? "")?.[1];
     const given = req.header("x-api-key") ?? bearer ?? (config.allowQueryKey ? String(req.query.key ?? "") : "");
@@ -116,11 +116,10 @@ export function createApp() {
     }
     try {
       const id = given ? sha(given).toString("hex").slice(0, 12) : req.ip ?? "anon";
-      const bucket = k("rl", id, String(Math.floor(Date.now() / 60_000)));
-      const n = await redis.incr(bucket); if (n === 1) await redis.expire(bucket, 70);
+      const n = Number((await query(`INSERT INTO rate_limit (id, bucket, n) VALUES ($1, $2, 1) ON CONFLICT (id, bucket) DO UPDATE SET n = rate_limit.n + 1 RETURNING n`, [id, Math.floor(Date.now() / 60_000)])).rows[0].n);
       res.setHeader("x-ratelimit-limit", String(config.ratePerMinute)); res.setHeader("x-ratelimit-remaining", String(Math.max(0, config.ratePerMinute - n)));
       if (n > config.ratePerMinute) return err(res, 429, "rate_limited", "too many requests, slow down");
-    } catch { /* redis hiccup: the request itself will report it */ }
+    } catch { /* database hiccup: the request itself will report it */ }
     next();
   });
 

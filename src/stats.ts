@@ -1,72 +1,74 @@
 import { COUNTRIES } from "./catalog/countries.js";
 import { config } from "./config.js";
-import { SCHED } from "./worker/tasks.js";
-import { k, redis } from "./redis.js";
+import { getCounters, kvGet, ping, query, SCHEMA } from "./db.js";
+import { dueCount, queueSize } from "./queue.js";
 import { ALL_SOURCES } from "./sources/index.js";
 
 const ATS_NAMES: Record<string, string> = { greenhouse: "Greenhouse boards", lever: "Lever boards", ashby: "Ashby boards", smartrecruiters: "SmartRecruiters boards", recruitee: "Recruitee boards", workable: "Workable boards", bamboohr: "BambooHR boards", breezy: "Breezy boards", workday: "Workday boards", jsonld: "Company career pages (JSON-LD)" };
 const started = Date.now();
-export const VERSION = "3.0.0";
+export const VERSION = "4.0.0";
 
-async function interCard(a: string, b: string): Promise<number> {
-  try { return Number(await redis.call("ZINTERCARD", 2, a, b)); } catch { const t = k("qc", "ic", String(Math.random()).slice(2)); const n = await redis.zinterstore(t, 2, a, b); await redis.del(t); return n; }
-}
+let cached: { at: number; report: any } | undefined;
 
 /**
  * GET /agent/stats: is the service healthy, is it connected, what does it hold and where did it come from.
- * Every number is read live from Redis, nothing is cached or estimated.
+ * Every number is read from PostgreSQL (the report is reused for STATS_CACHE_SECONDS because it scans the jobs table).
  */
 export async function buildStats() {
+  if (cached && config.statsCacheSeconds > 0 && Date.now() - cached.at < config.statsCacheSeconds * 1000) return cached.report;
   const t0 = Date.now();
-  let redisOk = true, latency = -1, version = "", memUsed = 0, memMax = 0;
+  let latency = -1, version = "", dbMb = 0;
   try {
-    const s = Date.now(); await redis.ping(); latency = Date.now() - s;
-    const [srv, mem] = await Promise.all([redis.info("server"), redis.info("memory")]);
-    version = /redis_version:(\S+)/.exec(srv)?.[1] ?? ""; memUsed = Number(/used_memory:(\d+)/.exec(mem)?.[1] ?? 0); memMax = Number(/maxmemory:(\d+)/.exec(mem)?.[1] ?? 0);
-  } catch { redisOk = false; }
-  if (!redisOk) return { status: "down", service: { name: "nvoid-jobs-agent", version: VERSION, uptimeSeconds: Math.round((Date.now() - started) / 1000), environment: config.env }, connection: { redis: { ok: false } } };
+    latency = await ping();
+    const r = await query<{ v: string; size: string }>(`SELECT current_setting('server_version') AS v, pg_database_size(current_database()) AS size`);
+    version = r.rows[0].v; dbMb = Math.round(Number(r.rows[0].size) / 1e5) / 10;
+  } catch {
+    return { status: "down", service: { name: "nvoid-jobs-agent", version: VERSION, uptimeSeconds: Math.round((Date.now() - started) / 1000), environment: config.env }, connection: { postgres: { ok: false } } };
+  }
 
   const now = Date.now(), day = now - 86_400_000, week = now - 7 * 86_400_000, month = now - 30 * 86_400_000;
-  const [total, d1, d7, d30, hb, queued, due, lastOk, sources, kept, runsRaw] = await Promise.all([
-    redis.zcard(k("z", "all")), redis.zcount(k("z", "all"), day, "+inf"), redis.zcount(k("z", "all"), week, "+inf"), redis.zcount(k("z", "all"), month, "+inf"),
-    redis.get(k("worker", "hb")), redis.zcard(SCHED()), redis.zcount(SCHED(), "-inf", now), redis.get(k("crawl", "lastok")),
-    redis.smembers(k("meta", "sources")), redis.hgetall(k("stat")), redis.lrange(k("runs"), 0, 199),
+  const [totals, srcRows, ccRows, salRows, stateRows, cityRows, hb, queued, due, lastOk, kept, runs] = await Promise.all([
+    query(`SELECT count(*) AS total, count(*) FILTER (WHERE ts >= $1) AS d1, count(*) FILTER (WHERE ts >= $2) AS d7, count(*) FILTER (WHERE ts >= $3) AS d30 FROM jobs`, [day, week, month]),
+    query<{ src: string; n: string }>(`SELECT src, count(*) AS n FROM jobs GROUP BY src`),
+    query<{ c: string; n: string; d1: string }>(`SELECT c, count(*) AS n, count(*) FILTER (WHERE ts >= $1) AS d1 FROM jobs, unnest(ccs) AS c GROUP BY c`, [day]),
+    query<{ c: string; cur: string; n: string }>(`SELECT c, sal_cur AS cur, count(*) AS n FROM jobs, unnest(ccs) AS c WHERE sal_cur <> '' GROUP BY c, sal_cur`),
+    query<{ c: string; n: string }>(`SELECT split_part(state, ':', 1) AS c, count(DISTINCT state) AS n FROM jobs WHERE state <> '' GROUP BY 1`),
+    query<{ c: string; n: string }>(`SELECT split_part(ct, ':', 1) AS c, count(DISTINCT ct) AS n FROM jobs, unnest(city) AS ct GROUP BY 1`),
+    kvGet("worker:hb"), queueSize(), dueCount(now), kvGet("crawl:lastok"), getCounters(),
+    query<{ data: { task: string; at: string; status: string } }>(`SELECT data FROM runs ORDER BY id DESC LIMIT 200`),
   ]);
-  // sources and their counts
-  const pc = redis.pipeline(); sources.forEach((s) => pc.zcard(k("z", "src", s)));
-  const counts = (await pc.exec())!.map((r) => Number(r[1]));
+  const t = totals.rows[0];
   const lastRun = new Map<string, { at: string; status: string }>();
-  for (const r of runsRaw) { try { const e = JSON.parse(r) as { task: string; at: string; status: string }; const m = /^feed\|(.+)$/.exec(e.task); if (m && !lastRun.has(m[1])) lastRun.set(m[1], { at: e.at, status: e.status }); } catch { /* skip */ } }
-  const sourceRows = sources.map((id, i) => {
-    const s = ALL_SOURCES.find((x) => x.id === id);
-    return { id, name: s?.name ?? ATS_NAMES[id] ?? id, type: s ? s.type : "company-board", jobs: counts[i], lastRun: lastRun.get(id) ?? null };
+  for (const { data: e } of runs.rows) { const m = /^feed\|(.+)$/.exec(e.task); if (m && !lastRun.has(m[1])) lastRun.set(m[1], { at: e.at, status: e.status }); }
+  const sourceRows = srcRows.rows.map((r) => {
+    const s = ALL_SOURCES.find((x) => x.id === r.src);
+    return { id: r.src, name: s?.name ?? ATS_NAMES[r.src] ?? r.src, type: s ? s.type : "company-board", jobs: Number(r.n), lastRun: lastRun.get(r.src) ?? null };
   }).sort((a, b) => b.jobs - a.jobs);
 
-  // countries: the 10 covered, each with its depth and progress against the target
-  const cp = redis.pipeline();
-  for (const c of COUNTRIES) { cp.zcard(k("z", "cc", c.code)); cp.zcount(k("z", "cc", c.code), day, "+inf"); cp.scard(k("meta", "states", c.code)); cp.scard(k("meta", "cities", c.code)); }
-  const cr = (await cp.exec())!.map((r) => Number(r[1]));
-  const withSalary = await Promise.all(COUNTRIES.map((c) => interCard(k("z", "cc", c.code), k("z", "smax", c.currency))));
-  const countries = COUNTRIES.map((c, i) => {
-    const jobs = cr[i * 4];
-    return { code: c.code, name: c.name, jobs, target: config.targetPerCountry, percentOfTarget: Math.round((jobs / config.targetPerCountry) * 1000) / 10, postedLast24h: cr[i * 4 + 1], withSalary: withSalary[i], statesWithJobs: cr[i * 4 + 2], statesCatalogued: c.states.length, citiesWithJobs: cr[i * 4 + 3], citiesCatalogued: c.cities.length };
+  const byCc = new Map(ccRows.rows.map((r) => [r.c, r])), st = new Map(stateRows.rows.map((r) => [r.c, Number(r.n)])), ci = new Map(cityRows.rows.map((r) => [r.c, Number(r.n)]));
+  const countries = COUNTRIES.map((c) => {
+    const jobs = Number(byCc.get(c.code)?.n ?? 0);
+    const withSalary = salRows.rows.filter((r) => r.c === c.code && r.cur === c.currency).reduce((n, r) => n + Number(r.n), 0);
+    return { code: c.code, name: c.name, jobs, target: config.targetPerCountry, percentOfTarget: Math.round((jobs / config.targetPerCountry) * 1000) / 10, postedLast24h: Number(byCc.get(c.code)?.d1 ?? 0), withSalary, statesWithJobs: st.get(c.code) ?? 0, statesCatalogued: c.states.length, citiesWithJobs: ci.get(c.code) ?? 0, citiesCatalogued: c.cities.length };
   }).sort((a, b) => b.jobs - a.jobs);
 
   const hbj = hb ? (JSON.parse(hb) as { at: number; inflight: number }) : null, workerAlive = !!hbj && now - hbj.at < 120_000;
   const rejected: Record<string, number> = {}; let duplicates = 0;
   for (const [key, v] of Object.entries(kept)) { if (key === "duplicates") duplicates = Number(v); else if (key.startsWith("rejected:")) rejected[key.slice(9)] = Number(v); }
   const status = !workerAlive && config.role !== "api" ? "degraded" : "ok";
-  return {
+  const report = {
     status,
     service: { name: "nvoid-jobs-agent", version: VERSION, uptimeSeconds: Math.round((now - started) / 1000), environment: config.env, role: config.role },
     connection: {
-      redis: { ok: true, latencyMs: latency, version, memoryUsedMb: Math.round(memUsed / 1e5) / 10, memoryLimitMb: memMax ? Math.round(memMax / 1e5) / 10 : null },
+      postgres: { ok: true, latencyMs: latency, version, schema: SCHEMA, databaseSizeMb: dbMb },
       worker: { alive: workerAlive, lastHeartbeat: hbj ? new Date(hbj.at).toISOString() : null, tasksRunning: hbj?.inflight ?? 0, tasksQueued: queued, tasksDue: due, lastSuccessfulCrawl: lastOk },
     },
-    totals: { jobs: total, postedLast24h: d1, postedLast7d: d7, postedLast30d: d30, countriesCovered: countries.filter((c) => c.jobs > 0).length, sources: sourceRows.length, targetPerCountry: config.targetPerCountry },
+    totals: { jobs: Number(t.total), postedLast24h: Number(t.d1), postedLast7d: Number(t.d7), postedLast30d: Number(t.d30), countriesCovered: countries.filter((c) => c.jobs > 0).length, sources: sourceRows.length, targetPerCountry: config.targetPerCountry },
     countries,
     sources: sourceRows,
     quality: { duplicatesRemoved: duplicates, rejected, rule: `jobs older than ${config.maxAgeDays} days, outside the covered countries, scams and low-quality postings are not stored; jobs no crawl has seen for ${config.expireAfterDays} days are removed` },
     generatedAt: new Date().toISOString(), tookMs: Date.now() - t0,
   };
+  cached = { at: Date.now(), report };
+  return report;
 }

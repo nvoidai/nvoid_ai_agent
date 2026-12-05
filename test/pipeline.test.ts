@@ -1,18 +1,16 @@
 /**
  * The whole path for the 10 countries: ingest -> clean / reject / de-duplicate -> store -> search by country, state, city, salary, type -> job details -> stats.
- * Real Redis (own server on port 6395, or TEST_REDIS_URL), synthetic jobs, no internet.
+ * Real PostgreSQL (TEST_DATABASE_URL), synthetic jobs, no internet.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { useTestDb } from "./helpers.js";
 
-let proc: ChildProcess | undefined;
-const url = process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6395/0";
-if (!process.env.TEST_REDIS_URL) { proc = spawn("redis-server", ["--port", "6395", "--save", "", "--appendonly", "no"], { stdio: "ignore" }); await new Promise((r) => setTimeout(r, 600)); }
+useTestDb("pipe");
 delete process.env.FOCUS_COUNTRIES; // the default: the 10 countries
-Object.assign(process.env, { REDIS_URL: url, REDIS_PREFIX: "nvpipe", API_KEY: "key", ADMIN_API_KEY: "admin", QUERY_CACHE_SECONDS: "1", NODE_ENV: "test", MAX_DESCRIPTION_CHARS: "400" });
+Object.assign(process.env, { API_KEY: "key", ADMIN_API_KEY: "admin", QUERY_CACHE_SECONDS: "1", NODE_ENV: "test", MAX_DESCRIPTION_CHARS: "400" });
 
-const { redis, deleteByPrefix } = await import("../src/redis.js");
+const db = await import("../src/db.js");
 const { createApp } = await import("../src/app.js");
-const { upsertJobs } = await import("../src/store.js");
+const { upsertJobs, jobCount } = await import("../src/store.js");
 const { COUNTRIES } = await import("../src/catalog/countries.js");
 const { config } = await import("../src/config.js");
 
@@ -21,7 +19,7 @@ const check = (name: string, ok: boolean, detail = "") => { console.log(`${ok ? 
 const cdef = (cc: string) => COUNTRIES.find((c) => c.code === cc)!;
 const cityLoc = (cc: string, i: number) => { const c = cdef(cc), city = c.cities.filter((x) => !x.minor)[i] ?? c.cities[i]; const st = c.states.find((s) => s.slug === city.state)!; return { city: city.name, state: st.name, loc: cc === "SG" ? "Singapore" : cc === "US" || cc === "CA" || cc === "AU" ? `${city.name}, ${st.name}` : `${city.name}, ${c.name}` }; };
 
-await deleteByPrefix("nvpipe");
+await db.dropSchema(); await db.ensureSchema();
 const src = { id: "test", name: "Test", type: "board" as const };
 const now = new Date().toISOString();
 const raws: any[] = []; let n = 0;
@@ -60,7 +58,7 @@ const OUTSIDE = 3;
 const res = await upsertJobs(raws, src);
 if (process.env.DEBUG_REJECTS) { const { buildJob, isRejected } = await import("../src/indexing.js"); for (const r of raws) { const b = buildJob(r, src, {}); if (isRejected(b)) console.log("REJECT", b.reject, r.title, "|", r.location); } }
 check("rejected: outside the 10 countries (2: Japan, plain Remote), an unreadable place, stale, scam; one cross-site duplicate", res.rejections["outside-focus"] === OUTSIDE && res.rejections["stale"] === 1 && res.rejections["pay-to-work"] === 1 && res.duplicates === 1, JSON.stringify([res.rejections, res.duplicates]));
-check("everything else is stored", (await redis.zcard("nvpipe:z:all")) === raws.length - OUTSIDE - 1 - 1 - 1, `${await redis.zcard("nvpipe:z:all")} of ${raws.length}`);
+check("everything else is stored", (await jobCount()) === raws.length - OUTSIDE - 1 - 1 - 1, `${await jobCount()} of ${raws.length}`);
 
 const app = createApp().listen(0); await new Promise((r) => setTimeout(r, 100));
 const api = `http://127.0.0.1:${(app.address() as any).port}`;
@@ -152,11 +150,11 @@ check("recommend: since accepts epoch milliseconds and seconds", (await get(`/ag
 // ------------------------------------------------------------ stats
 const st = (await get("/agent/stats")).body;
 const inStat = st.countries.find((c: any) => c.code === "IN"), usStat = st.countries.find((c: any) => c.code === "US");
-check("stats: ok, redis connected, worker field present, totals match the pool", st.status === "ok" || st.status === "degraded", st.status);
+check("stats: ok, postgres connected, worker field present, totals match the pool", st.status === "ok" || st.status === "degraded", st.status);
 check("stats: every country with jobs, share of the target, states and cities covered, jobs with pay", st.countries.length === 10 && inStat.jobs === (await total("/agent/crawl?country=IN")) && inStat.target === config.targetPerCountry && inStat.percentOfTarget === Math.round((inStat.jobs / inStat.target) * 1000) / 10 && usStat.statesWithJobs >= 3 && usStat.statesCatalogued === 51 && inStat.citiesWithJobs >= 3 && inStat.withSalary >= 6, JSON.stringify(usStat));
 check("stats: sources and their counts, and what was kept out", st.sources[0].id === "test" && st.sources[0].jobs === st.totals.jobs && st.quality.duplicatesRemoved === 1 && st.quality.rejected.stale === 1 && st.quality.rejected["outside-focus"] === OUTSIDE && st.quality.rejected["pay-to-work"] === 1, JSON.stringify(st.quality));
 
-await deleteByPrefix("nvpipe");
+await db.dropSchema();
 console.log(failed ? `\n${failed} FAILED` : "\nall checks passed");
-app.close(); await redis.quit(); proc?.kill();
+app.close(); await db.closeDb();
 process.exit(failed ? 1 : 0);

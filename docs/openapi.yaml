@@ -76,7 +76,7 @@ paths:
       summary: Health, connections, what is stored and where it came from
       responses:
         '200': { description: Report, content: { application/json: { schema: { $ref: '#/components/schemas/Stats' } } } }
-        '503': { description: Redis is down }
+        '503': { description: PostgreSQL is down }
 components:
   securitySchemes:
     ApiKey: { type: apiKey, in: header, name: x-api-key }
@@ -168,7 +168,7 @@ components:
       properties:
         status: { type: string, enum: [ok, degraded, down] }
         service: { type: object }
-        connection: { type: object, description: 'redis: ok, latency, version, memory. worker: alive, last heartbeat, tasks running / queued / due, last successful crawl' }
+        connection: { type: object, description: 'postgres: ok, latency, version, schema, database size. worker: alive, last heartbeat, tasks running / queued / due, last successful crawl' }
         totals: { type: object, description: 'jobs, posted in the last 24h / 7d / 30d, countries covered, sources' }
         countries: { type: array, items: { type: object, description: 'code, name, jobs, target, percentOfTarget, postedLast24h, withSalary, statesWithJobs / statesCatalogued, citiesWithJobs / citiesCatalogued' } }
         sources: { type: array, items: { type: object, description: 'id, name, type, jobs, lastRun' } }

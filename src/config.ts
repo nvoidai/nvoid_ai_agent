@@ -18,13 +18,13 @@ export const config = {
   trustProxy: e.TRUST_PROXY ?? "",
   ratePerMinute: num(e.RATE_PER_MINUTE, 600),
   publicBaseUrl: e.PUBLIC_BASE_URL ?? "https://nvoidai.com",
-  // ---- optional NvoidAI PostgreSQL mirror; namespaced to avoid affecting other services
-  databaseUrl: e.NVOID_JOBS_DATABASE_URL ?? "",
-  pgPoolMax: num(e.NVOID_JOBS_PG_POOL_MAX, 5),
+  // ---- PostgreSQL: the only data store (jobs, search indexes, companies, crawl queue, stats)
+  databaseUrl: e.NVOID_JOBS_DATABASE_URL ?? e.DATABASE_URL ?? "",
+  pgSchema: e.NVOID_JOBS_PG_SCHEMA ?? "nvoid_agent",            // every table of this service lives in this schema
+  pgPoolMax: num(e.NVOID_JOBS_PG_POOL_MAX, 10),
   pgConnectionTimeoutMs: num(e.NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS, 5000),
-  // ---- redis
-  redisUrl: e.REDIS_URL ?? "redis://127.0.0.1:6379",
-  prefix: e.REDIS_PREFIX ?? "nvoid",
+  mirrorAgentJobs: bool(e.NVOID_JOBS_MIRROR_AGENT_JOBS, true),  // also keep the public job shape in medusa.agent_jobs (best effort, for the other NvoidAI services)
+  statsCacheSeconds: num(e.STATS_CACHE_SECONDS, 15),            // GET /agent/stats scans the whole table: reuse the report for this long (0 = always live)
   targetPerCountry: num(e.TARGET_PER_COUNTRY, 300_000),   // the goal shown in /agent/stats (jobs per country); nothing is estimated against it
   queryCacheSeconds: num(e.QUERY_CACHE_SECONDS, 45),
   maxLimit: num(e.MAX_LIMIT, 100),
@@ -98,6 +98,7 @@ export type AtsType = "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "re
 
 /** Fail closed: a production server without an API key would hand out all your data. */
 export function assertConfig() {
+  if (!config.databaseUrl) throw new Error("NVOID_JOBS_DATABASE_URL must be set (postgresql://USER:PASSWORD@HOST:5432/DATABASE; URL-encode special characters in the password)");
   if (config.role !== "worker" && config.env === "production" && !config.apiKeys.length)
     throw new Error("API_KEY (or API_KEYS) must be set when NODE_ENV=production");
 }

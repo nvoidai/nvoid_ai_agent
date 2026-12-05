@@ -4,7 +4,7 @@ import { config } from "./config.js";
 import { getCountry, resolveCity, resolveCountry, resolveStates, type StateRef, type WantedPlace } from "./geo.js";
 import { head, titleHeads } from "./indexing.js";
 import { coSlug, JOB_TYPES, WORK_MODES } from "./normalize.js";
-import { k, redis } from "./redis.js";
+import { query } from "./db.js";
 import { foldText, isGeneric, slugify, tokens } from "./titles.js";
 import type { PublicJob, StoredJob } from "./types.js";
 
@@ -22,7 +22,7 @@ export interface SearchParams {
   /** skip the short result cache: a job found a second ago must be in the answer */
   live?: boolean;
 }
-interface Tier { name: "exact" | "nearby" | "remote" | "country" | "all"; key: string; count: number }
+interface Tier { name: "exact" | "nearby" | "remote" | "country" | "all"; conds: Cond[]; count: number }
 export interface SearchResult {
   query: { title: string | null; location: string | null; country: string | null; state: string | null; skills: string[]; company: string | null; type: string | null; salary: { min: number | null; max: number | null; currency: string } | null };
   page: number; limit: number; total: number; totalPages: number; hasNext: boolean; hasPrev: boolean;
@@ -45,19 +45,26 @@ export function splitTitleLocation(title: string, location?: string): { title: s
   return { title: title.replace(/\s+jobs?$/i, "").trim(), location };
 }
 
-const tmp = (...p: string[]) => k("qc", ...p);
-async function inter(dest: string, keys: string[], ttl: number): Promise<string> {
-  if (keys.length === 1) return keys[0];
-  await redis.zinterstore(dest, keys.length, ...keys, "AGGREGATE", "MAX");
-  await redis.expire(dest, ttl);
-  return dest;
+// ---------------------------------------------------------------- query building
+// A filter is a SQL fragment with ? placeholders; they are numbered when the query is assembled.
+interface Cond { sql: string; vals: unknown[] }
+const cond = (sql: string, ...vals: unknown[]): Cond => ({ sql, vals });
+const not = (c: Cond): Cond => ({ sql: `NOT (${c.sql})`, vals: c.vals });
+const hasAll = (col: string, vals: string[]) => cond(`${col} @> ?::text[]`, vals);
+function assemble(conds: Cond[]): { where: string; params: unknown[] } {
+  const params: unknown[] = [];
+  const parts = conds.map((c) => { let i = 0; return c.sql.replace(/\?/g, () => { params.push(c.vals[i++]); return `$${params.length}`; }); });
+  return { where: parts.length ? parts.join(" AND ") : "TRUE", params };
 }
-async function diff(dest: string, a: string, others: string[], ttl: number): Promise<string> {
-  await redis.zdiffstore(dest, 1 + others.length, a, ...others);
-  await redis.expire(dest, ttl);
-  return dest;
+
+// counts of a query are reused for a few seconds (QUERY_CACHE_SECONDS): paging through a result does not recount it every time
+const cache = new Map<string, { at: number; tiers: Tier[]; relaxed: boolean }>();
+let totalCache = { at: 0, n: 0 };
+async function indexedCount(): Promise<number> {
+  if (Date.now() - totalCache.at > 30_000) totalCache = { at: Date.now(), n: Number((await query(`SELECT count(*) AS n FROM jobs`)).rows[0].n) };
+  return totalCache.n;
 }
-const ZALL = () => k("z", "all");
+export const clearSearchCache = () => { cache.clear(); totalCache = { at: 0, n: 0 }; };
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
   const limit = Math.min(config.maxLimit, Math.max(1, Math.floor(p.limit ?? 20)));
@@ -97,102 +104,100 @@ export async function searchJobs(p: SearchParams): Promise<SearchResult> {
 
   const norm = JSON.stringify([p.addedAfter, heads, locText && foldText(locText), cc, skillSlugs, p.company && coSlug(p.company), p.source, remoteMode, p.postedDays, states.map((x) => `${x.cc}:${x.slug}`), type, mode, sal && cur ? [cur, sal.min, sal.max] : null]);
   const qh = createHash("sha1").update(norm).digest("hex").slice(0, 16);
-  const metaKey = tmp(qh, "meta");
+  const minTs = p.postedDays ? Date.now() - p.postedDays * 86_400_000 : undefined;
+  const postedCond = minTs !== undefined ? [cond("ts >= ?", minTs)] : [];
 
   let tiers: Tier[] = [];
   let relaxed = false;
-  const cached = await redis.get(metaKey);
-  if (cached && !p.live) { const m = JSON.parse(cached); tiers = m.tiers; relaxed = m.relaxed; }
+  const hit = cache.get(qh);
+  if (hit && !p.live && Date.now() - hit.at < Math.max(5, ttl) * 1000) { tiers = hit.tiers; relaxed = hit.relaxed; }
   else {
-    const build = async (tokenKeys: string[], tag: string): Promise<Tier[]> => {
-      const common = [...tokenKeys, ...skillSlugs.map((s) => k("z", "skill", s))];
+    const build = async (tokens_: string[]): Promise<Tier[]> => {
+      const common: Cond[] = [];
+      if (tokens_.length) common.push(hasAll("tok", tokens_));
+      if (skillSlugs.length) common.push(hasAll("skill", skillSlugs));
       if (p.company) { // exact company first; otherwise every company that starts with it ("tata" -> Tata Consultancy, Tata Motors ...)
-        const slug = coSlug(p.company), exact = k("z", "co", slug);
-        if (slug && (await redis.exists(exact))) common.push(exact);
-        else {
-          const keys: string[] = []; let cur = "0";
-          do { const [next, got] = await redis.scan(cur, "MATCH", k("z", "co", `${slug}-*`), "COUNT", 2000); cur = next; keys.push(...got); } while (cur !== "0" && keys.length < 50);
-          if (!slug || !keys.length) common.push(tmp(qh, "empty"));
-          else { const dst = tmp(qh, tag, "co"); await redis.zunionstore(dst, keys.length, ...keys.slice(0, 50), "AGGREGATE", "MAX"); await redis.expire(dst, ttl + 20); common.push(dst); }
-        }
+        const slug = coSlug(p.company);
+        if (!slug) common.push(cond("FALSE"));
+        else if ((await query(`SELECT 1 FROM jobs WHERE co = $1 LIMIT 1`, [slug])).rowCount) common.push(cond("co = ?", slug));
+        else common.push(cond("co LIKE ?", `${slug.replace(/[\\%_]/g, "\\$&")}-%`));
       }
-      if (p.source) common.push(k("z", "src", p.source.toLowerCase()));
-      if (p.addedAfter !== undefined) { const dst = tmp(qh, tag, "added"); await redis.zrangestore(dst, k("z", "added"), `(${p.addedAfter}`, "+inf", "BYSCORE"); await redis.expire(dst, ttl + 20); common.push(dst); }
-      if (type) common.push(k("z", "type", type));
-      if (mode && mode !== "remote") common.push(k("z", "mode", mode));
-      if (sal && cur) { // pay overlaps the asked range: its top >= min and its bottom <= max (two score ranges over the pay sets, then intersected with everything else)
-        if (sal.min !== undefined) { const dst = tmp(qh, tag, "smax"); await redis.zrangestore(dst, k("z", "smax", cur), sal.min, "+inf", "BYSCORE"); await redis.expire(dst, ttl + 20); common.push(dst); }
-        if (sal.max !== undefined) { const dst = tmp(qh, tag, "smin"); await redis.zrangestore(dst, k("z", "smin", cur), "-inf", sal.max, "BYSCORE"); await redis.expire(dst, ttl + 20); common.push(dst); }
+      if (p.source) common.push(cond("src = ?", p.source.toLowerCase()));
+      if (p.addedAfter !== undefined) common.push(cond("added_at > ?", p.addedAfter));
+      if (type) common.push(cond("job_type = ?", type));
+      if (mode && mode !== "remote") common.push(cond("work_mode = ?", mode));
+      if (sal && cur) { // pay overlaps the asked range: its top >= min and its bottom <= max
+        common.push(cond("sal_cur = ?", cur));
+        if (sal.min !== undefined) common.push(cond("sal_max >= ?", sal.min));
+        if (sal.max !== undefined) common.push(cond("sal_min <= ?", sal.max));
       }
-      const withBase = async (loc: string[], name: string) => inter(tmp(qh, tag, name), [...common, ...loc], ttl + 20);
-      const out: { name: Tier["name"]; key: string }[] = [];
+      const out: { name: Tier["name"]; conds: Cond[] }[] = [];
       const hasLoc = !!(want.city || locWords.length || cc || states.length);
       const useInRemote = !!cc && mode === "remote"; // jobType=remote: a remote job counts when it can be done from that country (it names it, or says worldwide / APAC / EMEA ...). Otherwise a remote job counts only when its location is in the country
-      const remoteBase = useInRemote ? k("z", "inremote", cc!) : k("z", "remote");
+      const remoteBase = useInRemote ? hasAll("in_remote", [cc!]) : cond("remote");
       if (!hasLoc) {
-        if (remoteMode === "only") out.push({ name: "remote", key: await withBase([k("z", "remote")], "remote") });
-        else out.push({ name: "all", key: common.length ? await withBase([], "all") : ZALL() });
+        if (remoteMode === "only") out.push({ name: "remote", conds: [cond("remote")] });
+        else out.push({ name: "all", conds: [] });
       } else {
-        let exactLoc: string, nearbyLoc: string | undefined;
-        if (want.city && want.regionWide) exactLoc = k("z", "region", want.regionWide);
-        else if (want.city) { exactLoc = k("z", "city", want.city.id); nearbyLoc = k("z", "region", want.city.region); }
-        else if (locWords.length) exactLoc = await inter(tmp(qh, tag, "locq"), [...locWords.map((t) => k("z", "loc", t)), ...(cc ? [k("z", "cc", cc)] : [])], ttl + 20);
-        else if (states.length) { const keys = states.map((x) => k("z", "state", `${x.cc}:${x.slug}`)); if (keys.length === 1) exactLoc = keys[0]; else { exactLoc = tmp(qh, tag, "states"); await redis.zunionstore(exactLoc, keys.length, ...keys, "AGGREGATE", "MAX"); await redis.expire(exactLoc, ttl + 20); } }
-        else exactLoc = k("z", "cc", cc!);
+        let exactLoc: Cond, nearbyLoc: Cond | undefined;
+        if (want.city && want.regionWide) exactLoc = hasAll("region", [want.regionWide]);
+        else if (want.city) { exactLoc = hasAll("city", [want.city.id]); nearbyLoc = hasAll("region", [want.city.region]); }
+        else if (locWords.length) exactLoc = cond(`loc @> ?::text[]${cc ? " AND ccs @> ?::text[]" : ""}`, locWords, ...(cc ? [[cc]] : []));
+        else if (states.length) exactLoc = cond("state = ANY(?::text[])", states.map((x) => `${x.cc}:${x.slug}`));
+        else exactLoc = hasAll("ccs", [cc!]);
         if (remoteMode !== "only") {
-          out.push({ name: "exact", key: await withBase([exactLoc], "exact") });
-          if (nearbyLoc) out.push({ name: "nearby", key: await withBase([await diff(tmp(qh, tag, "nearloc"), nearbyLoc, [exactLoc], ttl + 20)], "nearby") });
+          out.push({ name: "exact", conds: [exactLoc] });
+          if (nearbyLoc) out.push({ name: "nearby", conds: [nearbyLoc, not(exactLoc)] });
         }
         if (remoteMode === "include" || remoteMode === "only") {
           const excl = remoteMode === "only" ? [] : [exactLoc, ...(nearbyLoc ? [nearbyLoc] : [])];
-          const remoteLoc = excl.length ? await diff(tmp(qh, tag, "remloc"), remoteBase, excl, ttl + 20) : remoteBase;
-          const keys = [remoteLoc, ...(remoteMode === "only" && cc && !useInRemote ? [k("z", "cc", cc)] : [])];
-          out.push({ name: "remote", key: await withBase(keys, "remote") });
+          out.push({ name: "remote", conds: [remoteBase, ...excl.map(not), ...(remoteMode === "only" && cc && !useInRemote ? [hasAll("ccs", [cc])] : [])] });
         }
       }
-      const min = p.postedDays ? Date.now() - p.postedDays * 86_400_000 : "-inf";
-      const counted = await Promise.all(out.map(async (t) => ({ ...t, count: await redis.zcount(t.key, min, "+inf") })));
-      return counted;
+      return Promise.all(out.map(async (t) => {
+        const all = [...common, ...t.conds, ...postedCond], { where, params } = assemble(all);
+        const count = Number((await query(`SELECT count(*) AS n FROM jobs WHERE ${where}`, params)).rows[0].n);
+        return { name: t.name, conds: all, count } as Tier;
+      }));
     };
-    tiers = await build(heads.map((h) => k("z", "tok", h)), "a");
+    tiers = await build(heads);
     if (!tiers.some((t) => t.count) && heads.length > 1) { // nothing matched ALL words: keep only the words that exist in the index and are specific ("java wizard" -> java)
       const cand = [...new Set(tokens(split.title).filter((t) => !isGeneric(t)).map(head))];
-      const sizes = await Promise.all(cand.map((h) => redis.zcard(k("z", "tok", h))));
-      const usable = cand.filter((_, i) => sizes[i] > 0);
+      const known = new Set((await query<{ t: string }>(`SELECT DISTINCT t FROM (SELECT unnest(tok) AS t FROM jobs WHERE tok && $1::text[]) x WHERE t = ANY($1::text[])`, [cand])).rows.map((r) => r.t));
+      const usable = cand.filter((h) => known.has(h));
       if (usable.length && usable.length < heads.length) {
-        const t2 = await build(usable.map((h) => k("z", "tok", h)), "b");
+        const t2 = await build(usable);
         if (t2.some((t) => t.count)) { tiers = t2; relaxed = true; notes.push(`no job had every word of the title; showing jobs matching: ${usable.join(", ")}`); }
       }
     }
-    await redis.set(metaKey, JSON.stringify({ tiers, relaxed }), "EX", Math.max(5, ttl));
+    if (cache.size > 500) cache.clear();
+    cache.set(qh, { at: Date.now(), tiers, relaxed });
   }
 
   const total = tiers.reduce((n, t) => n + t.count, 0);
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const offset = (page - 1) * limit;
-  const min = p.postedDays ? Date.now() - p.postedDays * 86_400_000 : "-inf";
-  const rows: { id: string; tier: Tier["name"] }[] = [];
+  const rows: { data: StoredJob; tier: Tier["name"] }[] = [];
   let skip = offset, need = limit;
   for (const t of tiers) {
     if (need <= 0) break;
     if (skip >= t.count) { skip -= t.count; continue; }
-    const ids = await redis.zrevrangebyscore(t.key, "+inf", min, "LIMIT", skip, need);
-    ids.forEach((id) => rows.push({ id, tier: t.name }));
-    need -= ids.length; skip = 0;
+    const { where, params } = assemble(t.conds);
+    const r = await query<{ data: StoredJob }>(`SELECT data FROM jobs WHERE ${where} ORDER BY ts DESC, id DESC LIMIT ${Number(need)} OFFSET ${Number(skip)}`, params);
+    r.rows.forEach((x) => rows.push({ data: x.data, tier: t.name }));
+    need -= r.rows.length; skip = 0;
   }
-  const raw = rows.length ? await redis.mget(rows.map((r) => k("job", r.id))) : [];
   const jobs: PublicJob[] = [], matches: { title: "exact" | "related"; location: string }[] = [];
-  raw.forEach((s, i) => {
-    if (!s) return; // removed between index read and fetch
-    const { _i, ...job } = JSON.parse(s) as StoredJob;
-    jobs.push(job); if (p.explain) matches.push({ title: relaxed ? "related" : "exact", location: rows[i].tier });
-  });
+  for (const r of rows) {
+    const { _i, ...job } = r.data;
+    jobs.push(job); if (p.explain) matches.push({ title: relaxed ? "related" : "exact", location: r.tier });
+  }
   const c = getCountry(cc ?? "");
   if (!total && split.title) notes.push("no matching jobs are indexed yet");
   return {
     query: { title: split.title || null, location: locText, country: c?.code ?? null, state: states.length === 1 ? states[0].name : null, skills: skillSlugs, company: p.company ?? null, type: type ?? mode ?? null, salary: sal && cur ? { min: sal.min ?? null, max: sal.max ?? null, currency: cur } : null },
     page, limit, total, totalPages, hasNext: page < totalPages, hasPrev: page > 1,
-    meta: { tiers: Object.fromEntries(tiers.map((t) => [t.name, t.count])), relaxed, indexed: await redis.zcard(ZALL()), notes, generatedAt: new Date().toISOString() },
+    meta: { tiers: Object.fromEntries(tiers.map((t) => [t.name, t.count])), relaxed, indexed: await indexedCount(), notes, generatedAt: new Date().toISOString() },
     jobs, ...(p.explain ? { matches } : {}),
   };
 }

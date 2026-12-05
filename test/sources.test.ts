@@ -1,15 +1,15 @@
-/** Every source, every job-board client and the discovery path, against a local mock internet + real Redis. Run: npm test */
-import { spawn, type ChildProcess } from "node:child_process";
+/** Every source, every job-board client and the discovery path, against a local mock internet + real PostgreSQL. Run: TEST_DATABASE_URL=... npm test */
 import http from "node:http";
+import { useTestDb } from "./helpers.js";
 
-let proc: ChildProcess | undefined;
-const url = process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6394/0";
-if (!process.env.TEST_REDIS_URL) { proc = spawn("redis-server", ["--port", "6394", "--save", "", "--appendonly", "no"], { stdio: "ignore" }); await new Promise((r) => setTimeout(r, 600)); }
-Object.assign(process.env, { FOCUS_COUNTRIES: "", REDIS_URL: url, REDIS_PREFIX: "nvsrc", API_DELAY_MS: "0", HOST_DELAY_MS: "0", RESPECT_ROBOTS: "false", NODE_ENV: "test", MAX_PAGES_PER_QUERY: "4" });
+useTestDb("src");
+Object.assign(process.env, { FOCUS_COUNTRIES: "", API_DELAY_MS: "0", HOST_DELAY_MS: "0", RESPECT_ROBOTS: "false", NODE_ENV: "test", MAX_PAGES_PER_QUERY: "4" });
 const { config } = await import("../src/config.js");
-const { redis, deleteByPrefix, k } = await import("../src/redis.js");
+const db = await import("../src/db.js");
+const { claimDue, reschedule } = await import("../src/queue.js");
+const taskDue = async (id: string) => (await db.query<{ due_at: string }>("SELECT due_at FROM sched WHERE id = $1", [id])).rows[0]?.due_at;
 const { searchJobs } = await import("../src/search.js");
-const { runTask, enqueueOnDemand, SCHED } = await import("../src/worker/tasks.js");
+const { runTask, enqueueOnDemand } = await import("../src/worker/tasks.js");
 const { upsertCompany, listCompanies, loadSeedFile, getCompany } = await import("../src/registry.js");
 const { crawlCompany } = await import("../src/crawl/crawler.js");
 const { mineCommonCrawl } = await import("../src/discover/commoncrawl.js");
@@ -18,7 +18,7 @@ const { jobCount } = await import("../src/store.js");
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "  -> " + detail}`); if (!ok) failed++; };
-await deleteByPrefix("nvsrc");
+await db.dropSchema(); await db.ensureSchema();
 const now = new Date().toISOString();
 const seenHeaders: Record<string, string | undefined> = {};
 
@@ -82,13 +82,13 @@ await one("generic career page (JSON-LD JobPosting) is read", (r) => delta.added
 const g = await crawlCompany(await upsertCompany({ name: "Gamma Labs" }));
 const gc = await getCompany("greenhouse:gamma");
 check("name-only company: its job board is found by probing, then crawled", g.added === 1 && !!gc, JSON.stringify(g));
-check("  ...the old name-only record is removed (never probed again) and the board has its own queue task", !(await getCompany("name:gamma-labs")) && (await redis.zscore(SCHED(), "board|greenhouse:gamma")) !== null && (await redis.zscore(SCHED(), "board|name:gamma-labs")) === null, JSON.stringify(g));
+check("  ...the old name-only record is removed (never probed again) and the board has its own queue task", !(await getCompany("name:gamma-labs")) && (await taskDue("board|greenhouse:gamma")) !== undefined && (await taskDue("board|name:gamma-labs")) === undefined, JSON.stringify(g));
 const none = await crawlCompany(await upsertCompany({ name: "Nobody Labs" }));
 check("company with no public board: reported as 'no job board' (retried monthly, not an error)", none.status === "no job board", none.status);
 const nb = await runTask("board|name:nobody-labs");
 check("  ...and scheduled ~30 days out", nb.status === "no job board" && nb.nextMs > 25 * 86400000, JSON.stringify(nb));
-await redis.zadd(SCHED(), 1, "board|greenhouse:gamma");
-const claimed = await redis.claimDue(SCHED(), Date.now(), Date.now() + 60000, 10, "board|");
+await reschedule("board|greenhouse:gamma", 1);
+const claimed = await claimDue(Date.now(), Date.now() + 60000, 10, ["board|"]);
 check("worker can be limited to some kinds of tasks (no skill tasks claimed)", claimed.length >= 1 && claimed.every((x) => x.startsWith("board|")), JSON.stringify(claimed));
 
 // ------------------------------------------------------------- feeds and search sources
@@ -104,7 +104,7 @@ await one("Singapore job from MyCareersFuture has SGD salary and SG country", (r
 // ------------------------------------------------------------- on-demand + discovery + seeds
 const queued = await enqueueOnDemand("java developer", "singapore");
 check("on-demand crawl queued once, and not twice", queued === true && (await enqueueOnDemand("java developer", "singapore")) === false);
-const od = (await redis.zrange(SCHED(), 0, -1)).find((x) => x.startsWith("ondemand|"))!;
+const od = (await db.query<{ id: string }>("SELECT id FROM sched WHERE id LIKE 'ondemand|%'")).rows[0].id;
 const odo = await runTask(od);
 check("on-demand task ran only the sources that cover that country", odo.status === "ok", JSON.stringify(odo));
 const cc = await mineCommonCrawl();
@@ -114,6 +114,6 @@ check("detectAts recognises every board URL style", [["https://job-boards.greenh
 const n = await loadSeedFile("seeds/companies.txt");
 check("seeds/companies.txt loads into the company registry", n >= 300 && (await listCompanies()).length > n, String(n));
 
-await deleteByPrefix("nvsrc");
+await db.dropSchema();
 console.log(failed ? `\n${failed} FAILED` : "\nall checks passed");
-mock.close(); await redis.quit(); proc?.kill(); process.exit(failed ? 1 : 0);
+mock.close(); await db.closeDb(); process.exit(failed ? 1 : 0);

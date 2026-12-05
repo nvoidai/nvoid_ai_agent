@@ -1,7 +1,7 @@
 /**
  * Everything that turns a raw posting into clean, filterable data, for every country:
  * salary (always annual, in the posting's currency), job type, work mode, level, years of experience, a cleaned title, and a quality gate.
- * Pure functions with no Redis: easy to test (test/india.test.ts).
+ * Pure functions with no database: easy to test (test/india.test.ts).
  */
 import { COUNTRIES } from "./catalog/countries.js";
 import { norm } from "./geo.js";

@@ -1,22 +1,15 @@
 /**
- * End-to-end test: real Redis + a local mock "internet" (job boards and feeds).
- * Run: npm test      (starts its own temporary redis-server on port 6391 if `redis-server` is installed,
- *                     or uses TEST_REDIS_URL, e.g. redis://127.0.0.1:6379/15)
+ * End-to-end test: real PostgreSQL + a local mock "internet" (job boards and feeds).
+ * Run: TEST_DATABASE_URL=postgresql://user:pass@127.0.0.1:5432/postgres npm test
  */
-import { spawn, type ChildProcess } from "node:child_process";
 import http from "node:http";
+import { useTestDb } from "./helpers.js";
 
-let proc: ChildProcess | undefined;
-const url = process.env.TEST_REDIS_URL ?? "redis://127.0.0.1:6391/0";
-if (!process.env.TEST_REDIS_URL) {
-  proc = spawn("redis-server", ["--port", "6391", "--save", "", "--appendonly", "no"], { stdio: "ignore" });
-  proc.on("error", () => { console.error("redis-server not found. Install Redis or set TEST_REDIS_URL"); process.exit(2); });
-  await new Promise((r) => setTimeout(r, 600));
-}
-Object.assign(process.env, { FOCUS_COUNTRIES: "", REDIS_URL: url, REDIS_PREFIX: "nvtest", API_KEY: "testkey", ADMIN_API_KEY: "adminkey", QUERY_CACHE_SECONDS: "1", API_DELAY_MS: "0", HOST_DELAY_MS: "0", RESPECT_ROBOTS: "false", NODE_ENV: "test" });
+useTestDb("api");
+Object.assign(process.env, { FOCUS_COUNTRIES: "", API_KEY: "testkey", ADMIN_API_KEY: "adminkey", QUERY_CACHE_SECONDS: "1", API_DELAY_MS: "0", HOST_DELAY_MS: "0", RESPECT_ROBOTS: "false", NODE_ENV: "test" });
 
 const { config } = await import("../src/config.js");
-const { redis, deleteByPrefix } = await import("../src/redis.js");
+const db = await import("../src/db.js");
 const { createApp } = await import("../src/app.js");
 const { SKILLS, detectSkills } = await import("../src/catalog/skills.js");
 const { TITLES, COUNTRIES } = await import("../src/catalog/index.js");
@@ -24,12 +17,12 @@ const { upsertCompany } = await import("../src/registry.js");
 const { crawlCompany } = await import("../src/crawl/crawler.js");
 const { getSource, ref } = await import("../src/sources/index.js");
 const { upsertJobs, jobCount, sweepExpired } = await import("../src/store.js");
-const { runTask, seedTasks, matrixTaskIds, SCHED } = await import("../src/worker/tasks.js");
-const { k } = await import("../src/redis.js");
+const { runTask, seedTasks, matrixTaskIds } = await import("../src/worker/tasks.js");
+const { queueSize } = await import("../src/queue.js");
 
 let failed = 0;
 const check = (name: string, ok: boolean, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : "  -> " + detail}`); if (!ok) failed++; };
-await redis.ping(); await deleteByPrefix("nvtest");
+await db.dropSchema(); await db.ensureSchema();
 
 // ---------------------------------------------------------------- mock internet
 const now = new Date().toISOString();
@@ -64,11 +57,11 @@ const found = detectSkills("Senior Java Developer: Spring Boot, PostgreSQL, AWS,
 check("skills detected in free text", ["java", "spring-boot", "postgresql", "aws", "nodejs", "cpp", "csharp", "ci-cd", "power-bi", "seo"].every((s) => found.includes(s)), found.join());
 check("skill x place task matrix is large (200+ skills x sources)", matrixTaskIds().length > 1500, String(matrixTaskIds().length));
 
-// ---------------------------------------------------------------- 2. crawl into redis
+// ---------------------------------------------------------------- 2. crawl into postgres
 const acme = await upsertCompany({ name: "Acme", atsType: "greenhouse", atsToken: "acme" });
 const beta = await upsertCompany({ name: "Beta", atsType: "lever", atsToken: "beta" });
 const r1 = await crawlCompany(acme), r2 = await crawlCompany(beta);
-check("board crawl stores jobs in redis", r1.added === 6 && r2.added === 1 && (await jobCount()) === 7, JSON.stringify([r1, r2, await jobCount()]));
+check("board crawl stores jobs in postgres", r1.added === 6 && r2.added === 1 && (await jobCount()) === 7, JSON.stringify([r1, r2, await jobCount()]));
 await runTask("feed|remotive");
 check("bulk feed stored; cross-source duplicate (same company+title+city) skipped", (await jobCount()) === 8, String(await jobCount()));
 await runTask("skill|himalayas|spring-boot|all");
@@ -77,7 +70,7 @@ const again = await crawlCompany(acme);
 check("re-crawl is idempotent (no duplicates, no re-adds)", again.added === 0 && (await jobCount()) === 9);
 ghJobs = ghJobs.filter((j) => j.id !== 4); // Berlin job closed on the company's board
 const r3 = await crawlCompany(acme);
-check("job closed on the board is removed from every index", r3.closed === 1 && (await jobCount()) === 8 && !(await redis.zscore(k("z", "city", "DE:berlin"), "x")), JSON.stringify(r3));
+check("job closed on the board is removed from every index", r3.closed === 1 && (await jobCount()) === 8 && (await db.query("SELECT 1 FROM jobs WHERE 'DE:berlin' = ANY(city)")).rowCount === 0, JSON.stringify(r3));
 
 // ---------------------------------------------------------------- 3. the API
 const app = createApp().listen(0); await new Promise((r) => setTimeout(r, 100));
@@ -110,22 +103,22 @@ check("flutter developer finds the feed job", relax.body.total === 1 && relax.bo
 const relaxed = await get("/agent/crawl?jobtitle=java wizard");
 check("title no job has all words of -> relaxed to the specific word, with a note", relaxed.body.total >= 3 && relaxed.body.meta.notes.length > 0, JSON.stringify(relaxed.body.meta));
 const none = await get("/agent/crawl?jobtitle=underwater welder&location=noida");
-check("nothing found -> empty list, note, and an on-demand crawl is queued", none.body.total === 0 && none.body.meta.crawlQueued === true && (await redis.zcard(SCHED())) > 0);
+check("nothing found -> empty list, note, and an on-demand crawl is queued", none.body.total === 0 && none.body.meta.crawlQueued === true && (await queueSize()) > 0);
 check("/agent/crwal (typo) alias works", (await get("/agent/crwal?jobtitle=java")).body.total === all.body.jobs.filter((j: any) => /java/i.test(j.title)).length);
 check("job shape: summary <=240 chars, skills, source, link, no internals", (() => { const j = noida.body.jobs[0]; if (!(j.summary.length <= 240 && j.skills.includes("java"))) console.log(JSON.stringify(j)); return j.summary.length <= 240 && j.skills.includes("java") && ["greenhouse", "lever"].includes(j.source.id) && /^https:/.test(j.url) && !("_i" in j); })());
 check("page=1&size=3 is the second page of 3", (await get("/agent/crawl?page=1&size=3")).body.jobs.length === 3 && (await get("/agent/crawl?size=3")).body.size === 3 && (await get("/agent/crawl?page=1&size=3")).body.page === 1);
 check("size above the maximum, a negative page and junk are 400, not guesses", (await get("/agent/crawl?size=100000")).status === 400 && (await get("/agent/crawl?size=100000")).body.error.code === "invalid_size" && (await get("/agent/crawl?page=-1")).body.error.code === "invalid_page" && (await get("/agent/crawl?page=abc")).status === 400 && (await get("/agent/crawl?jobType=astronaut")).body.error.code === "invalid_jobType");
 { const d = await get(`/agent/crawl/jobs/${noida.body.jobs[0].id}`); check("/agent/crawl/jobs/{id}: details with the full text", d.body.title === noida.body.jobs[0].title && typeof d.body.description === "string" && d.body.description.length > 0 && !("_i" in d.body), JSON.stringify(d.body).slice(0, 300)); check("job id: unknown -> 404, malformed -> 400", (await get("/agent/crawl/jobs/0000000000000000")).status === 404 && (await get("/agent/crawl/jobs/xyz")).status === 400); }
-{ const st = (await get("/agent/stats")).body; check("/agent/stats: status, connections, totals, sources with counts, countries with targets", st.status && st.connection.redis.ok === true && st.connection.redis.latencyMs >= 0 && st.totals.jobs === 8 && st.sources.find((x: any) => x.id === "greenhouse").jobs >= 4 && st.countries.length === 10 && st.countries.find((c: any) => c.code === "IN").jobs >= 6 && st.countries[0].target === config.targetPerCountry && "duplicatesRemoved" in st.quality, JSON.stringify(st).slice(0, 400)); }
+{ const st = (await get("/agent/stats")).body; check("/agent/stats: status, connections, totals, sources with counts, countries with targets", st.status && st.connection.postgres.ok === true && st.connection.postgres.latencyMs >= 0 && st.totals.jobs === 8 && st.sources.find((x: any) => x.id === "greenhouse").jobs >= 4 && st.countries.length === 10 && st.countries.find((c: any) => c.code === "IN").jobs >= 6 && st.countries[0].target === config.targetPerCountry && "duplicatesRemoved" in st.quality, JSON.stringify(st).slice(0, 400)); }
 check("everything else is gone: the API is four endpoints", (await get("/agent/skills")).status === 404 && (await get("/agent/match")).status === 404 && (await get("/v1/jobs")).status === 404 && (await get("/agent/jobs/abc")).status === 404 && (await get("/agent/seo/resolve")).status === 404 && (await fetch(api + "/agent/crawl/run", { method: "POST", headers: { "x-api-key": "adminkey" } })).status === 404);
 
 // ---------------------------------------------------------------- 4. housekeeping
-await redis.zadd(k("z", "lastseen"), Date.now() - 40 * 86_400_000, noida.body.jobs[0].id);
-check("jobs no crawl has seen for 14+ days are swept out of every index", (await sweepExpired()) === 1 && (await jobCount()) === 7 && !(await redis.exists(k("job", noida.body.jobs[0].id))));
+await db.query("UPDATE jobs SET last_seen = $1 WHERE id = $2", [Date.now() - 40 * 86_400_000, noida.body.jobs[0].id]);
+check("jobs no crawl has seen for 14+ days are swept out of every index", (await sweepExpired()) === 1 && (await jobCount()) === 7 && (await db.query("SELECT 1 FROM jobs WHERE id = $1", [noida.body.jobs[0].id])).rowCount === 0);
 await seedTasks();
-check("seeding the queue twice never reschedules or duplicates tasks", (await redis.zcard(SCHED())) === (await (async () => { await seedTasks(); return redis.zcard(SCHED()); })()));
+check("seeding the queue twice never reschedules or duplicates tasks", (await queueSize()) === (await (async () => { await seedTasks(); return queueSize(); })()));
 
-await deleteByPrefix("nvtest");
+await db.dropSchema();
 console.log(failed ? `\n${failed} FAILED` : "\nall checks passed");
-app.close(); mock.close(); await redis.quit(); proc?.kill();
+app.close(); mock.close(); await db.closeDb();
 process.exit(failed ? 1 : 0);

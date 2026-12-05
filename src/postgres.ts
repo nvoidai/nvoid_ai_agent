@@ -1,32 +1,17 @@
-import { Pool } from "pg";
 import { config } from "./config.js";
+import { pool } from "./db.js";
 import { getCountry } from "./geo.js";
-import { k, redis } from "./redis.js";
 import type { StoredJob } from "./types.js";
 
 /**
- * Optional PostgreSQL mirror.
- *
- * Redis remains the live search/index store for the current release. PostgreSQL
- * receives the same normalized records in batches when NVOID_JOBS_DATABASE_URL is set.
- * With NVOID_JOBS_DATABASE_URL unset, every function here is a no-op except the explicit
- * backfill command, so existing deployments retain their current behavior.
+ * Optional public mirror in medusa.agent_jobs (the shape the other NvoidAI services read).
+ * The primary store is this service's own schema (see db.ts); this table is written best-effort AFTER the primary write
+ * has committed, so a missing or locked mirror table never stops crawling. Turn it off with NVOID_JOBS_MIRROR_AGENT_JOBS=false.
  */
-const pool = config.databaseUrl
-  ? new Pool({
-      connectionString: config.databaseUrl,
-      max: Math.max(1, Math.min(20, config.pgPoolMax)),
-      connectionTimeoutMillis: config.pgConnectionTimeoutMs,
-      idleTimeoutMillis: 30_000,
-      allowExitOnIdle: true,
-    })
-  : null;
+export const isMirrorEnabled = (): boolean => !!config.databaseUrl && config.mirrorAgentJobs;
 
-pool?.on("error", (error) => {
-  console.error("postgres idle-client error:", error.message);
-});
-
-export const isPostgresEnabled = (): boolean => pool !== null;
+let lastWarn = 0;
+const warn = (what: string, e: unknown) => { if (Date.now() - lastWarn > 60_000) { lastWarn = Date.now(); console.error(`medusa.agent_jobs mirror ${what} failed (crawling continues):`, (e as Error).message); } };
 
 type AgentJobRow = [
   string, string, string | null, string, boolean, string | null, string | null,
@@ -80,11 +65,10 @@ export function toAgentJobRow(job: StoredJob): AgentJobRow {
 }
 
 /**
- * Bulk insert/update the jobs already accepted by the existing Redis ingestion
- * pipeline. Each SQL statement is atomic; chunks avoid oversized SQL requests.
+ * Bulk insert/update jobs already accepted by the ingestion pipeline. Each SQL statement is atomic; chunks avoid oversized SQL requests.
  */
 export async function upsertPostgresJobs(jobs: StoredJob[]): Promise<number> {
-  if (!pool || jobs.length === 0) return 0;
+  if (!isMirrorEnabled() || jobs.length === 0) return 0;
 
   const batchSize = 250;
   let written = 0;
@@ -125,59 +109,9 @@ export async function upsertPostgresJobs(jobs: StoredJob[]): Promise<number> {
   return written;
 }
 
-/**
- * One-time, restart-safe backfill of the current Redis job set into PostgreSQL.
- * It never deletes or modifies Redis keys. ZSCAN avoids offset pagination while
- * the crawler is still adding jobs; duplicate visits are safe because upserts
- * are idempotent.
- */
-export async function backfillRedisJobs(batchSize = 500): Promise<{ scanned: number; written: number }> {
-  if (!pool) {
-    throw new Error("PostgreSQL is disabled. Configure NVOID_JOBS_DATABASE_URL before running db:backfill.");
-  }
-
-  let cursor = "0";
-  let scanned = 0;
-  let written = 0;
-
-  do {
-    const [nextCursor, members] = await redis.zscan(k("z", "all"), cursor, "COUNT", batchSize);
-    cursor = nextCursor;
-
-    const ids = members.filter((_value, index) => index % 2 === 0);
-    if (ids.length === 0) continue;
-
-    const records = await redis.mget(ids.map((id) => k("job", id)));
-    const jobs: StoredJob[] = [];
-
-    for (const record of records) {
-      if (!record) continue;
-      try {
-        const job = JSON.parse(record) as StoredJob;
-        if (job.id && job.title && job.location && job.source && job.url) jobs.push(job);
-      } catch {
-        // Ignore one malformed legacy Redis record and continue the backfill.
-      }
-    }
-
-    if (jobs.length) written += await upsertPostgresJobs(jobs);
-    scanned += ids.length;
-
-    if (scanned > 0 && scanned % 10_000 < ids.length) {
-      console.log(`PostgreSQL backfill: scanned ${scanned.toLocaleString()} Redis records; wrote ${written.toLocaleString()} rows`);
-    }
-  } while (cursor !== "0");
-
-  return { scanned, written };
-}
-
-/** Keep the PostgreSQL mirror aligned when Redis expires or closes a job. */
-export async function deletePostgresJob(id: string): Promise<boolean> {
-  if (!pool) return false;
-  const result = await pool.query("DELETE FROM medusa.agent_jobs WHERE id = $1", [id]);
-  return (result.rowCount ?? 0) > 0;
-}
-
-export async function closePostgres(): Promise<void> {
-  if (pool) await pool.end();
+/** Best-effort wrappers used by the store: they never throw. */
+export async function mirrorUpsert(jobs: StoredJob[]): Promise<void> { try { await upsertPostgresJobs(jobs); } catch (e) { warn("write", e); } }
+export async function mirrorDelete(ids: string[]): Promise<void> {
+  if (!isMirrorEnabled() || !ids.length) return;
+  try { await pool.query("DELETE FROM medusa.agent_jobs WHERE id = ANY($1::text[])", [ids]); } catch (e) { warn("delete", e); }
 }

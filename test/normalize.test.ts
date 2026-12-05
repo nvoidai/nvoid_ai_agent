@@ -1,4 +1,4 @@
-/** Catalog integrity, geography (states, cities) and the parsers: salary in 9 currencies, titles, quality. Pure functions, no Redis, no network. */
+/** Catalog integrity, geography (states, cities) and the parsers: salary in 9 currencies, titles, quality. Pure functions, no database, no network. */
 import { COUNTRIES } from "../src/catalog/countries.js";
 import { citiesIn, countriesIn, resolveStates, stateOf } from "../src/geo.js";
 import * as N from "../src/normalize.js";
