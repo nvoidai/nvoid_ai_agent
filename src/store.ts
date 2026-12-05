@@ -3,7 +3,10 @@ import type { ChainableCommander } from "ioredis";
 import { config } from "./config.js";
 import { buildJob, isRejected } from "./indexing.js";
 import { k, redis } from "./redis.js";
-import { deletePostgresJob, upsertPostgresJobs } from "./postgres.js";
+import {
+  countPostgresJobs, deletePostgresJob, getPostgresDescription, getPostgresStoredJob,
+  isPostgresPrimary, reconcilePostgresBoard, sweepPostgresExpired, upsertPostgresCrawlJobs,
+} from "./postgres.js";
 import type { RawJob, SourceRef, StoredJob } from "./types.js";
 
 /** Redis layout (all keys prefixed, see k()):
@@ -53,6 +56,22 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
       seenDk.add(b.job._i.dk); built.push(b);
     }
     if (!built.length) continue;
+
+    // PostgreSQL-primary mode: job records and search indexes are no longer stored in Redis.
+    // Redis remains the control plane for the task queue, worker heartbeat, rate limits and run history.
+    if (isPostgresPrimary()) {
+      const pg = await upsertPostgresCrawlJobs(built.map((item) => ({
+        job: item.job, description: item.description, hash: item.hash,
+      })));
+      res.added += pg.added;
+      res.updated += pg.updated;
+      res.touched += pg.touched;
+      res.duplicates += pg.duplicates;
+      res.ids.push(...pg.ids);
+      continue;
+    }
+
+    // Mirror mode: retain Redis indexes while the PostgreSQL backfill is being verified.
     // phase 1: what do we already know?
     const p1 = redis.pipeline();
     for (const { job } of built) { p1.hget(k("jh"), job.id); p1.hget(k("dk"), job._i.dk); }
@@ -60,12 +79,12 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
     // phase 2: write
     const p2 = redis.pipeline();
     const replace: { job: StoredJob; hash: string; description: string }[] = [];
-    const postgresBatch: StoredJob[] = [];
+    const postgresBatch: { job: StoredJob; description: string; hash: string }[] = [];
     built.forEach((b, i) => {
       const oldHash = known[i * 2], dkId = known[i * 2 + 1], { job } = b;
       res.ids.push(job.id);
-      if (oldHash === b.hash) { p2.zadd(k("z", "lastseen"), now, job.id); if (job._i.ck) p2.sadd(k("cos", job._i.ck), job.id); postgresBatch.push(job); res.touched++; return; }
-      if (oldHash) { replace.push(b); postgresBatch.push(job); return; }
+      if (oldHash === b.hash) { p2.zadd(k("z", "lastseen"), now, job.id); if (job._i.ck) p2.sadd(k("cos", job._i.ck), job.id); postgresBatch.push(b); res.touched++; return; }
+      if (oldHash) { replace.push(b); postgresBatch.push(b); return; }
       if (dkId && dkId !== job.id) { p2.zadd(k("z", "lastseen"), "XX", now, dkId); res.duplicates++; return; }
       p2.set(k("job", job.id), JSON.stringify(job)).hset(k("jh"), job.id, b.hash).hset(k("dk"), job._i.dk, job.id);
       for (const key of zkeys(job)) p2.zadd(key, key === k("z", "lastseen") ? now : job._i.ts, job.id);
@@ -73,7 +92,7 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
       p2.sadd(k("meta", "sources"), job._i.src);
       for (const c of job._i.cc) p2.sadd(k("meta", "countries"), c);
       writeExtras(p2, job, b.description, true);
-      postgresBatch.push(job);
+      postgresBatch.push(b);
       res.added++;
     });
     await p2.exec();
@@ -89,7 +108,7 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
     }
     // PostgreSQL is an opt-in mirror. If configured, a write failure throws so
     // the existing worker retries the ingestion task; Redis remains intact.
-    if (postgresBatch.length) await upsertPostgresJobs(postgresBatch);
+    if (postgresBatch.length) await upsertPostgresCrawlJobs(postgresBatch);
   }
   if (res.duplicates || res.rejected) { // counted so /agent/stats can show how much junk and how many repeats were kept out
     const p = redis.pipeline(); if (res.duplicates) p.hincrby(k("stat"), "duplicates", res.duplicates);
@@ -101,14 +120,17 @@ export async function upsertJobs(raws: RawJob[], source: SourceRef, ctx: { compa
 
 /** The full text of a job (kept gzipped, separate from the search record). */
 export async function getDescription(id: string): Promise<string | null> {
+  if (isPostgresPrimary()) return getPostgresDescription(id);
   const b = await redis.getBuffer(k("jd", id)); if (!b) return null;
   try { return gunzipSync(b).toString("utf8"); } catch { return null; }
 }
 export async function getStored(id: string): Promise<StoredJob | null> {
+  if (isPostgresPrimary()) return getPostgresStoredJob(id);
   const s = await redis.get(k("job", id));
   return s ? (JSON.parse(s) as StoredJob) : null;
 }
 export async function removeJob(id: string, opts: { keepCompanySet?: boolean } = {}): Promise<boolean> {
+  if (isPostgresPrimary()) return deletePostgresJob(id);
   const j = await getStored(id);
   const p = redis.pipeline();
   if (j) {
@@ -126,6 +148,7 @@ export async function removeJob(id: string, opts: { keepCompanySet?: boolean } =
 
 /** After a COMPLETE crawl of one company board: anything it no longer lists has been closed, remove it now. */
 export async function reconcileBoard(ck: string, seen: Set<string>): Promise<number> {
+  if (isPostgresPrimary()) return reconcilePostgresBoard(ck, seen);
   const all = await redis.smembers(k("cos", ck));
   let closed = 0;
   for (const id of all) if (!seen.has(id)) { await removeJob(id); closed++; }
@@ -134,6 +157,7 @@ export async function reconcileBoard(ck: string, seen: Set<string>): Promise<num
 /** Safety net: remove jobs that no crawl has seen for EXPIRE_AFTER_DAYS (sources that vanished, closed pages...). */
 export async function sweepExpired(): Promise<number> {
   const cutoff = Date.now() - config.expireAfterDays * 86_400_000;
+  if (isPostgresPrimary()) return sweepPostgresExpired(cutoff);
   let n = 0;
   for (;;) {
     const ids = await redis.zrangebyscore(k("z", "lastseen"), "-inf", cutoff, "LIMIT", 0, 500);
@@ -142,4 +166,4 @@ export async function sweepExpired(): Promise<number> {
   }
 }
 
-export async function jobCount(): Promise<number> { return redis.zcard(k("z", "all")); }
+export async function jobCount(): Promise<number> { return isPostgresPrimary() ? countPostgresJobs() : redis.zcard(k("z", "all")); }
