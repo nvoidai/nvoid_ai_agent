@@ -29,7 +29,7 @@ pool?.on("error", (error) => {
 export const isPostgresEnabled = (): boolean => pool !== null;
 
 type AgentJobRow = [
-  string, string, string | null, string, boolean, string | null, string,
+  string, string, string | null, string, boolean, string | null, string | null,
   string | null, string | null, number | null, string | null, string,
   string, string | null, string, string | null, string, string, string
 ];
