@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS monalisa.agent_jobs (
     apply_url TEXT,
     description TEXT NOT NULL DEFAULT '',
     quality SMALLINT NOT NULL DEFAULT 0,
-    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMPTZ,
     dedupe_key TEXT,
     content_hash TEXT,
     board_key TEXT,
