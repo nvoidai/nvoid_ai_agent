@@ -33,7 +33,7 @@ URL-encode special characters in the password. Keep real credentials out of Git.
 
 #### 2. Mirror new jobs and backfill existing Redis jobs
 
-Deploy with `NVOID_JOBS_STORAGE_MODE=mirror`. In mirror mode, existing API reads remain Redis-backed, while accepted crawler jobs are written to Redis and PostgreSQL. The backfill reads the complete `z:all` Redis job index in batches, loads each job record and its gzipped `jd:{id}` description, and upserts both into `career.monalisa.agent_jobs`.
+Deploy with `NVOID_JOBS_STORAGE_MODE=mirror`. In mirror mode, existing API reads remain Redis-backed, while accepted crawler jobs are written to Redis and PostgreSQL. The backfill scans every Redis `job:*` record key in batches (not only the `z:all` search index), loads each job record and its gzipped `jd:{id}` description, and upserts both into `career.monalisa.agent_jobs`.
 
 From the VPS application directory (no Docker required):
 
