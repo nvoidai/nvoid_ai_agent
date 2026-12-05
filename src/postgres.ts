@@ -146,8 +146,8 @@ async function writeInputs(inputs: PostgresJobInput[], enforceCrossSourceDedupe 
   const totals: CrawlWriteResult = { written: 0, added: 0, updated: 0, touched: 0, duplicates: 0, ids: [] };
 
   // Small bounded batches keep SQL statements below PostgreSQL's parameter limit.
-  for (let offset = 0; offset < inputs.length; offset += 150) {
-    const batch = inputs.slice(offset, offset + 150);
+  for (let offset = 0; offset < inputs.length; offset += 500) {
+    const batch = inputs.slice(offset, offset + 500);
     const ids = batch.map(x => x.job.id);
     const dedupeKeys = [...new Set(batch.map(x => x.job._i?.dk).filter((x): x is string => !!x))];
     const existing = await pool.query(
@@ -190,8 +190,8 @@ async function writeInputs(inputs: PostgresJobInput[], enforceCrossSourceDedupe 
         [[...duplicateIds]],
       );
     }
-    for (let start = 0; start < accepted.length; start += 100) {
-      const rows = accepted.slice(start, start + 100);
+    for (let start = 0; start < accepted.length; start += 250) {
+      const rows = accepted.slice(start, start + 250);
       const values: unknown[] = [];
       const tuples = rows.map(input => {
         const row = toRow(input);
@@ -404,12 +404,21 @@ export async function verifyRedisPostgres(batchSize = 1000) {
     descriptionCursor = next;
     if (!keys.length) continue;
     const ids = keys.map(key => key.startsWith(descriptionPrefix) ? key.slice(descriptionPrefix.length) : "").filter(Boolean);
+    const redisDescriptions = await Promise.all(ids.map(async id => {
+      const buffer = await redis.getBuffer(k("jd", id));
+      if (!buffer) return null;
+      try { return gunzipSync(buffer).toString("utf8"); } catch { return null; }
+    }));
     const found = await pool.query(
       "SELECT id, description FROM monalisa.agent_jobs WHERE id = ANY($1::varchar[])",
       [ids],
     );
-    const byId = new Map(found.rows.map(row => [row.id, row.description]));
-    for (const id of ids) if (!byId.has(id) || !byId.get(id)) missingDescriptions++;
+    const byId = new Map<string, string>();
+    for (const row of found.rows) byId.set(String(row.id), String(row.description ?? ""));
+    for (let i = 0; i < ids.length; i++) {
+      const databaseDescription = byId.get(ids[i]);
+      if (databaseDescription === undefined || databaseDescription !== redisDescriptions[i]) missingDescriptions++;
+    }
     redisDescriptionKeys += ids.length;
   } while (descriptionCursor !== "0");
 
