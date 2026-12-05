@@ -7,6 +7,8 @@ import { coSlug, JOB_TYPES, WORK_MODES } from "./normalize.js";
 import { k, redis } from "./redis.js";
 import { foldText, isGeneric, slugify, tokens } from "./titles.js";
 import type { PublicJob, StoredJob } from "./types.js";
+import { isPostgresPrimary } from "./postgres.js";
+import { searchPostgresJobs } from "./postgres-search.js";
 
 export interface SearchParams {
   title?: string; location?: string; country?: string; skills?: string[]; company?: string; source?: string;
@@ -60,6 +62,7 @@ async function diff(dest: string, a: string, others: string[], ttl: number): Pro
 const ZALL = () => k("z", "all");
 
 export async function searchJobs(p: SearchParams): Promise<SearchResult> {
+  if (isPostgresPrimary()) return searchPostgresJobs(p);
   const limit = Math.min(config.maxLimit, Math.max(1, Math.floor(p.limit ?? 20)));
   const page = Math.max(1, Math.floor(p.page ?? 1));
   const notes: string[] = [];
