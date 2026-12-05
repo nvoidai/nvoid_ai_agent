@@ -136,7 +136,7 @@ function toRow(input: PostgresJobInput): unknown[] {
     job.noticePeriodDays ?? null, jsonValue(job.salary), JSON.stringify(job.skills ?? []),
     job.summary ?? "", job.postedAt, job.firstSeen, job.validThrough,
     JSON.stringify(job.source), job.url, job.applyUrl,
-    input.description ?? "", job.quality ?? null, input.lastSeenAt ? new Date(input.lastSeenAt).toISOString() : new Date().toISOString(),
+    input.description ?? "", job.quality ?? null, input.lastSeenAt instanceof Date ? input.lastSeenAt.toISOString() : input.lastSeenAt ? new Date(input.lastSeenAt).toISOString() : new Date().toISOString(),
     job._i?.dk || null, input.hash ?? null, job._i?.ck ?? null,
     JSON.stringify(job._i?.ir ?? []),
   ];
