@@ -6,6 +6,7 @@ import { runDiscovery } from "./discover/index.js";
 import { listCompanies, loadSeedFile } from "./registry.js";
 import { forceDue, seedTasks, SCHED, syncBoardTasks } from "./worker/tasks.js";
 import { startWorker } from "./worker/worker.js";
+import { backfillRedisJobs, closePostgres, isPostgresEnabled } from "./postgres.js";
 
 const [cmd, ...a] = process.argv.slice(2);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -43,6 +44,20 @@ if (cmd === "crawl") {
   console.log(`${await loadSeedFile()} companies from ${config.companiesFile}`);
   console.log(await runDiscovery({ log: console.log })); console.log(`${await syncBoardTasks()} company boards queued`);
 } else if (cmd === "stats") console.log(JSON.stringify(await buildStats(), null, 2));
+else if (cmd === "db:backfill") {
+  if (!isPostgresEnabled()) {
+    console.error("PostgreSQL is disabled. Set DATABASE_URL, then run npm run db:backfill.");
+    process.exitCode = 1;
+  } else {
+    try {
+      const result = await backfillRedisJobs();
+      console.log(`PostgreSQL backfill complete: scanned ${result.scanned.toLocaleString()} Redis records; wrote ${result.written.toLocaleString()} rows.`);
+    } catch (error) {
+      console.error("PostgreSQL backfill failed:", (error as Error).message);
+      process.exitCode = 1;
+    }
+  }
+}
 else if (cmd === "status") await status();
 else if (cmd === "unresolved") {
   // jobs whose country could not be worked out are invisible to country/city filters: show what their location strings look like
@@ -59,5 +74,6 @@ else if (cmd === "unresolved") {
 else if (cmd === "search") {
   const r = await searchJobs({ title: a[0], location: a[1], limit: 20 });
   console.log(`${r.total} jobs  tiers=${JSON.stringify(r.meta.tiers)}`); console.table(r.jobs.map((j) => ({ title: j.title.slice(0, 40), company: (j.company ?? "").slice(0, 22), where: j.location.raw.slice(0, 26), skills: j.skills.slice(0, 3).join(","), source: j.source.id })));
-} else console.log('usage:\n  npm run crawl [-- all]     crawl now: company boards + feeds ("all" adds skill x place searches + discovery)\n  npm run status             which sources work / fail, jobs by source and country  <- send me this output\n  npm run unresolved        jobs with no country: what their locations look like\n  npm run discover           grow the company list (Common Crawl, domains)\n  npm run stats              what is in Redis\n  npm run search -- "java developer" noida');
+} else console.log('usage:\n  npm run crawl [-- all]     crawl now: company boards + feeds ("all" adds skill x place searches + discovery)\n  npm run status             which sources work / fail, jobs by source and country  <- send me this output\n  npm run unresolved        jobs with no country: what their locations look like\n  npm run discover           grow the company list (Common Crawl, domains)\n  npm run stats              what is in Redis\n  npm run search -- "java developer" noida\n  npm run db:backfill       copy existing Redis jobs into PostgreSQL (requires DATABASE_URL)');
+await closePostgres();
 await redis.quit();
