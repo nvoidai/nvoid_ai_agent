@@ -26,7 +26,7 @@ function makeBase(heads: string[], p: SearchParams, notes: string[], countryCode
   const values: unknown[] = [];
   const where: string[] = [];
   const bind = (v: unknown) => { values.push(v); return `$${values.length}`; };
-  for (const token of heads) where.push(`LOWER(title) LIKE '%' || ${bind(token.toLowerCase())} || '%'`);
+  for (const token of heads) where.push(`to_tsvector('simple', COALESCE(title,'')) @@ plainto_tsquery('simple', ${bind(token)})`);
   for (const skill of p.skills ?? []) where.push(`skills @> ${bind(JSON.stringify([skill]))}::jsonb`);
   if (p.company?.trim()) where.push(`LOWER(COALESCE(company,'')) LIKE ${bind(coSlug(p.company) ? p.company.trim().toLowerCase() + "%" : p.company.trim().toLowerCase() + "%")}`);
   if (p.source?.trim()) where.push(`LOWER(COALESCE(source->>'id','')) = ${bind(p.source.trim().toLowerCase())}`);
@@ -98,14 +98,12 @@ function buildTier(
     else if (remoteMode === "exclude") where.push("remote = FALSE");
   } else if (name === "exact") {
     where.push(exactClause);
-    if (remoteMode !== "only") where.push("remote = FALSE");
   } else if (name === "nearby") {
     where.push(nearbyClause);
-    if (remoteMode !== "only") where.push("remote = FALSE");
   } else if (name === "remote") {
     if (remoteMode === "exclude") where.push("FALSE");
     else if (mode === "remote" && cc) where.push(`remote = TRUE AND remote_countries @> ${bind(JSON.stringify([cc]))}::jsonb`);
-    else if (remoteMode === "only" && cc) where.push(`(remote = TRUE OR location->>'country' = ${bind(cc)})`);
+    else if (remoteMode === "only" && cc) where.push(`(remote = TRUE AND location->>'country' = ${bind(cc)})`);
     else where.push("remote = TRUE");
     if (remoteMode === "include" && hasLocation) where.push(`NOT (${exactClause} OR ${nearbyClause})`);
   }
