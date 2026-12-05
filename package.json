@@ -22,6 +22,7 @@
     "search": "tsx src/cli.ts search",
     "test": "tsx test/normalize.test.ts && tsx test/pipeline.test.ts && tsx test/api.test.ts && tsx test/sources.test.ts && tsx test/postgres.test.ts",
     "bench": "tsx scripts/bench.ts",
+    "db:migrate": "tsx src/cli.ts db:migrate",
     "db:backfill": "tsx src/cli.ts db:backfill",
     "test:postgres": "tsx test/postgres.test.ts",
     "db:verify": "tsx src/cli.ts db:verify",
