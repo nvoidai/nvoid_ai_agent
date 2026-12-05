@@ -34,7 +34,7 @@ export const config = {
   expireAfterDays: num(e.EXPIRE_AFTER_DAYS, 14),   // not seen by any crawl for this long = removed
   maxSummaryChars: 240,
   storeDescription: bool(e.STORE_DESCRIPTION, true),   // keep each job's full text (gzipped, ~1.5 KB) for GET /agent/crawl/jobs/{id}
-  maxDescriptionChars: num(e.MAX_DESCRIPTION_CHARS, 8000),
+  maxDescriptionChars: num(e.MAX_DESCRIPTION_CHARS, 50_000),
   // ---- India focus + data quality
   focusCountries: list(e.FOCUS_COUNTRIES ?? COUNTRIES.map((c) => c.code).join(",")).map((c) => c.toUpperCase()),   // only jobs located in these countries (plus remote jobs that can be done from them) are stored. Default = the 26 catalogued countries. FOCUS_COUNTRIES=IN for India only; empty = everything, even unknown places
   maxAgeDays: num(e.MAX_AGE_DAYS, 45),             // a posting whose own date is older than this is not stored
