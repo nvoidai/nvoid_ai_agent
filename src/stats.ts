@@ -37,7 +37,7 @@ export async function buildStats() {
   const counts = pg ? pg.sources.map((s: any) => Number(s.jobs)) : await Promise.all(redisSources.map(s => redis.zcard(k("z", "src", s))));
   const lastRun = new Map<string, { at: string; status: string }>();
   for (const r of runsRaw) {
-    try { const e = JSON.parse(r) as { task: string; at: string; status: string }; const m = /^feed\\|(.+)$/.exec(e.task); if (m && !lastRun.has(m[1])) lastRun.set(m[1], { at: e.at, status: e.status }); }
+    try { const e = JSON.parse(r) as { task: string; at: string; status: string }; const m = /^feed\|(.+)$/.exec(e.task); if (m && !lastRun.has(m[1])) lastRun.set(m[1], { at: e.at, status: e.status }); }
     catch { /* skip */ }
   }
   const sourceRows = sourceIds.map((id: string, i: number) => {
