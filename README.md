@@ -42,7 +42,16 @@ npm run db:backfill
 npm run db:verify
 ```
 
-Backfill is idempotent and safe to rerun. It does not delete Redis records. Verification reports Redis indexed IDs, scanned records, PostgreSQL rows, missing job rows and missing descriptions. Do not cut over while `safeToCutover` is false.
+Backfill is idempotent and safe to rerun. It does not delete Redis records. Verification scans every Redis `job:*` record, every `jd:*` full-description blob and every legacy `z:all` member. It reports PostgreSQL counts and any missing/mismatched records or descriptions. Do not cut over while `safeToCutover` is false.
+
+After verification succeeds, build the search indexes once, before API cutover:
+
+```sql
+-- Run in database career
+ANALYZE monalisa.agent_jobs;
+```
+
+Then execute `sql/002_postgres_job_indexes.sql` in database `career`. This index migration is intentionally separate so the multi-million-row backfill does not pay index-maintenance cost on every insert.
 
 #### 3. Switch the existing API and crawler to PostgreSQL
 
