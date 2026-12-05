@@ -22,7 +22,7 @@ New crawler batches are bulk-upserted into PostgreSQL after the Redis write. To 
 npm run db:backfill
 ```
 
-The backfill is idempotent and does not delete or modify Redis data. A database connection failure leaves Redis data intact and the worker retries the ingestion task.
+The backfill is idempotent and does not delete or modify Redis data. A database connection failure leaves Redis data intact and the worker retries the ingestion task. With Docker Compose, run the backfill inside the worker container using `docker compose exec worker node dist/cli.js db:backfill`; the database URL is passed to the worker only.
 
 For a real two-row insert/upsert check, use a dedicated test database containing the same `medusa.agent_jobs` table and set `NVOID_JOBS_TEST_DATABASE_URL` before running `npm run test:postgres`. The test removes its temporary rows. Do not point this test variable at production.
 
