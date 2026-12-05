@@ -2,7 +2,7 @@ import { getCountry, resolveCity, resolveCountry, resolveStates, CITIES, type St
 import { config } from "./config.js";
 import { head, titleHeads } from "./indexing.js";
 import { resolveSkill } from "./catalog/skills.js";
-import { JOB_TYPES, WORK_MODES, coSlug } from "./normalize.js";
+import { JOB_TYPES, WORK_MODES } from "./normalize.js";
 import { foldText, isGeneric, tokens } from "./titles.js";
 import { fromPostgresRow, pgQuery } from "./postgres.js";
 import type { PublicJob } from "./types.js";
@@ -28,7 +28,7 @@ function makeBase(heads: string[], p: SearchParams, notes: string[], countryCode
   const bind = (v: unknown) => { values.push(v); return `$${values.length}`; };
   for (const token of heads) where.push(`to_tsvector('simple', COALESCE(title,'')) @@ plainto_tsquery('simple', ${bind(token)})`);
   for (const skill of p.skills ?? []) where.push(`skills @> ${bind(JSON.stringify([skill]))}::jsonb`);
-  if (p.company?.trim()) where.push(`LOWER(COALESCE(company,'')) LIKE ${bind(coSlug(p.company) ? p.company.trim().toLowerCase() + "%" : p.company.trim().toLowerCase() + "%")}`);
+  if (p.company?.trim()) where.push(`LOWER(COALESCE(company,'')) LIKE ${bind(p.company.trim().toLowerCase() + "%")}`);
   if (p.source?.trim()) where.push(`LOWER(COALESCE(source->>'id','')) = ${bind(p.source.trim().toLowerCase())}`);
   if (p.addedAfter !== undefined) where.push(`first_seen > ${bind(new Date(p.addedAfter))}`);
   if (p.type?.trim()) {
