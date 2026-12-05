@@ -18,7 +18,7 @@ The PostgreSQL database is `career`; the jobs table is `monalisa.agent_jobs` (da
 
 #### 1. Prepare the database
 
-Run `sql/001_postgres_job_storage.sql` in PostgreSQL database `career`. It preserves existing rows, adds full `description` and `quality` fields plus crawler lifecycle/deduplication fields, and widens `job_type` and `level` to TEXT.
+The agent now applies the idempotent `sql/001_postgres_job_storage.sql` schema changes automatically on startup and before backfill/verification. It creates the schema/table if missing, adds full `description` and `quality` fields plus crawler lifecycle/deduplication fields, and widens `job_type` and `level` to TEXT. You can also run `npm run db:migrate` explicitly. No manual SQL execution is required.
 
 Set these values in the VPS `.env` (never commit the real `.env`):
 
