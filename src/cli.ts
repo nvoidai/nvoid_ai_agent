@@ -21,7 +21,7 @@ async function status() {
   const cos = await listCompanies(), by: Record<string, number> = {};
   for (const c of cos) by[c.atsType ?? (c.careersUrl ? "career-page" : "not probed yet")] = (by[c.atsType ?? (c.careersUrl ? "career-page" : "not probed yet")] ?? 0) + 1;
   console.log("company boards by type:", JSON.stringify(by), "| no public job board found:", cos.filter((c) => c.lastStatus?.startsWith("no public")).length);
-  const s: any = await buildStats(); console.log(`jobs in redis: ${s.totals?.jobs}, memory ${s.connection?.redis?.memoryUsedMb} MB\nby country: ${JSON.stringify(Object.fromEntries((s.countries ?? []).map((c: any) => [c.code, c.jobs])))}\nby source: ${JSON.stringify(Object.fromEntries((s.sources ?? []).map((x: any) => [x.id, x.jobs])))}`);
+  const s: any = await buildStats(); console.log(`jobs in storage: ${s.totals?.jobs}, memory ${s.connection?.redis?.memoryUsedMb} MB\nby country: ${JSON.stringify(Object.fromEntries((s.countries ?? []).map((c: any) => [c.code, c.jobs])))}\nby source: ${JSON.stringify(Object.fromEntries((s.sources ?? []).map((x: any) => [x.id, x.jobs])))}`);
 }
 
 if (cmd === "crawl") {
@@ -36,7 +36,7 @@ if (cmd === "crawl") {
   for (;;) {
     await sleep(4000);
     const n = await left(); idle = n === 0 && w.inflight() === 0 ? idle + 1 : 0;
-    if (++tick % 4 === 0) { const s: any = await buildStats(); console.log(`${new Date().toLocaleTimeString()}  jobs in redis: ${s.totals?.jobs}  | tasks waiting: ${n}, running: ${w.inflight()}  | memory ${s.connection?.redis?.memoryUsedMb} MB`); }
+    if (++tick % 4 === 0) { const s: any = await buildStats(); console.log(`${new Date().toLocaleTimeString()}  jobs in storage: ${s.totals?.jobs}  | tasks waiting: ${n}, running: ${w.inflight()}  | memory ${s.connection?.redis?.memoryUsedMb} MB`); }
     if (idle >= 3) break;
   }
   await w.stop(); console.log("\nfinished.\n"); await status();
@@ -104,6 +104,6 @@ else if (cmd === "unresolved") {
 else if (cmd === "search") {
   const r = await searchJobs({ title: a[0], location: a[1], limit: 20 });
   console.log(`${r.total} jobs  tiers=${JSON.stringify(r.meta.tiers)}`); console.table(r.jobs.map((j) => ({ title: j.title.slice(0, 40), company: (j.company ?? "").slice(0, 22), where: j.location.raw.slice(0, 26), skills: j.skills.slice(0, 3).join(","), source: j.source.id })));
-} else console.log('usage:\n  npm run crawl [-- all]     crawl now: company boards + feeds ("all" adds skill x place searches + discovery)\n  npm run status             which sources work / fail, jobs by source and country  <- send me this output\n  npm run unresolved        jobs with no country: what their locations look like\n  npm run discover           grow the company list (Common Crawl, domains)\n  npm run stats              what is in Redis\n  npm run search -- "java developer" noida\n  npm run db:backfill       copy existing Redis jobs into PostgreSQL (requires NVOID_JOBS_DATABASE_URL)');
+} else console.log('usage:\n  npm run crawl [-- all]     crawl now: company boards + feeds ("all" adds skill x place searches + discovery)\n  npm run status             which sources work / fail, jobs by source and country  <- send me this output\n  npm run unresolved        jobs with no country: what their locations look like\n  npm run discover           grow the company list (Common Crawl, domains)\n  npm run stats              job totals, country and source counts\n  npm run search -- "java developer" noida\n  npm run db:backfill       copy existing Redis jobs into PostgreSQL (requires NVOID_JOBS_DATABASE_URL)');
 await closePostgres();
 await redis.quit();
