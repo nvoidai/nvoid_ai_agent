@@ -8,8 +8,8 @@ import type { StoredJob } from "./types.js";
  * Optional PostgreSQL mirror.
  *
  * Redis remains the live search/index store for the current release. PostgreSQL
- * receives the same normalized records in batches when DATABASE_URL is set.
- * With DATABASE_URL unset, every function here is a no-op except the explicit
+ * receives the same normalized records in batches when NVOID_JOBS_DATABASE_URL is set.
+ * With NVOID_JOBS_DATABASE_URL unset, every function here is a no-op except the explicit
  * backfill command, so existing deployments retain their current behavior.
  */
 const pool = config.databaseUrl
@@ -133,7 +133,7 @@ export async function upsertPostgresJobs(jobs: StoredJob[]): Promise<number> {
  */
 export async function backfillRedisJobs(batchSize = 500): Promise<{ scanned: number; written: number }> {
   if (!pool) {
-    throw new Error("PostgreSQL is disabled. Configure DATABASE_URL before running db:backfill.");
+    throw new Error("PostgreSQL is disabled. Configure NVOID_JOBS_DATABASE_URL before running db:backfill.");
   }
 
   let cursor = "0";
