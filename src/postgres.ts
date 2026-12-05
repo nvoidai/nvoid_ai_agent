@@ -9,6 +9,7 @@ export interface PostgresJobInput {
   job: StoredJob;
   description?: string | null;
   hash?: string | null;
+  lastSeenAt?: string | Date | null;
 }
 export interface CrawlWriteResult {
   written: number;
@@ -134,7 +135,7 @@ function toRow(input: PostgresJobInput): unknown[] {
     job.noticePeriodDays ?? null, jsonValue(job.salary), JSON.stringify(job.skills ?? []),
     job.summary ?? "", job.postedAt, job.firstSeen, job.validThrough,
     JSON.stringify(job.source), job.url, job.applyUrl,
-    input.description ?? "", job.quality ?? null, new Date().toISOString(),
+    input.description ?? "", job.quality ?? null, input.lastSeenAt ? new Date(input.lastSeenAt).toISOString() : new Date().toISOString(),
     job._i?.dk || null, input.hash ?? null, job._i?.ck ?? null,
     JSON.stringify(job._i?.ir ?? []),
   ];
@@ -241,7 +242,7 @@ export async function getPostgresStoredJob(id: string): Promise<StoredJob | null
 export async function getPostgresDescription(id: string): Promise<string | null> {
   if (!pool) return null;
   const r = await pool.query("SELECT description FROM monalisa.agent_jobs WHERE id = $1 LIMIT 1", [id]);
-  return r.rows[0]?.description ?? null;
+  return r.rows[0]?.description || null;
 }
 export async function deletePostgresJob(id: string): Promise<boolean> {
   if (!pool) return false;
@@ -319,6 +320,7 @@ export async function backfillRedisJobs(batchSize = 500): Promise<{
     const ids = keys.map(key => key.startsWith(jobPrefix) ? key.slice(jobPrefix.length) : "").filter(Boolean);
     const records = await redis.mget(keys);
     const hashes = ids.length ? await redis.hmget(k("jh"), ...ids) : [];
+    const lastSeenScores = ids.length ? await redis.call("ZMSCORE", k("z", "lastseen"), ...ids) as (string | null)[] : [];
     const descriptions = await Promise.all(ids.map(async id => {
       const buffer = await redis.getBuffer(k("jd", id));
       if (!buffer) return "";
@@ -332,7 +334,9 @@ export async function backfillRedisJobs(batchSize = 500): Promise<{
         const job = JSON.parse(record) as StoredJob;
         if (!job.id || !job.title || !job.location || !job.source || !job.url) { missingRecords++; continue; }
         if (!descriptions[i]) missingDescriptions++;
-        inputs.push({ job, description: descriptions[i], hash: hashes[i] ?? null });
+        const score = Number(lastSeenScores[i]);
+        const lastSeenAt = Number.isFinite(score) && score > 0 ? new Date(score).toISOString() : job.firstSeen;
+        inputs.push({ job, description: descriptions[i], hash: hashes[i] ?? null, lastSeenAt });
       } catch { missingRecords++; }
     }
     if (inputs.length) {
