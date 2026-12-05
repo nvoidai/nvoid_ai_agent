@@ -41,16 +41,144 @@ export async function pgQuery<T extends QueryResultRow = any>(sql: string, value
   return pool.query<T>(sql, values);
 }
 
+const POSTGRES_SCHEMA_MIGRATIONS = [
+  `CREATE SCHEMA IF NOT EXISTS monalisa`,
+  `CREATE TABLE IF NOT EXISTS monalisa.agent_jobs (
+    id VARCHAR(32) PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    company VARCHAR(255),
+    location JSONB NOT NULL,
+    remote BOOLEAN NOT NULL DEFAULT FALSE,
+    work_mode TEXT,
+    job_type TEXT,
+    level TEXT,
+    experience JSONB,
+    notice_period_days INTEGER,
+    salary JSONB,
+    skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+    summary TEXT,
+    posted_at TIMESTAMPTZ,
+    first_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    valid_through TIMESTAMPTZ,
+    source JSONB,
+    url TEXT,
+    apply_url TEXT,
+    description TEXT NOT NULL DEFAULT '',
+    quality SMALLINT NOT NULL DEFAULT 0,
+    last_seen_at TIMESTAMPTZ,
+    dedupe_key TEXT,
+    content_hash TEXT,
+    board_key TEXT,
+    remote_countries JSONB NOT NULL DEFAULT '[]'::jsonb
+  )`,
+  `ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''`,
+  `ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS quality SMALLINT NOT NULL DEFAULT 0`,
+  `ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ`,
+  `UPDATE monalisa.agent_jobs SET last_seen_at = COALESCE(first_seen, NOW()) WHERE last_seen_at IS NULL`,
+  `ALTER TABLE monalisa.agent_jobs ALTER COLUMN last_seen_at SET DEFAULT NOW()`,
+  `ALTER TABLE monalisa.agent_jobs ALTER COLUMN last_seen_at SET NOT NULL`,
+  `ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS dedupe_key TEXT`,
+  `ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS content_hash TEXT`,
+  `ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS board_key TEXT`,
+  `ALTER TABLE monalisa.agent_jobs ADD COLUMN IF NOT EXISTS remote_countries JSONB NOT NULL DEFAULT '[]'::jsonb`,
+  `DO $migration$
+   BEGIN
+     IF EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'monalisa' AND table_name = 'agent_jobs'
+         AND column_name = 'job_type' AND data_type <> 'text'
+     ) THEN
+       ALTER TABLE monalisa.agent_jobs ALTER COLUMN job_type TYPE TEXT USING job_type::text;
+     END IF;
+     IF EXISTS (
+       SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'monalisa' AND table_name = 'agent_jobs'
+         AND column_name = 'level' AND data_type <> 'text'
+     ) THEN
+       ALTER TABLE monalisa.agent_jobs ALTER COLUMN level TYPE TEXT USING level::text;
+     END IF;
+   END
+   $migrationimport { gunzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { Pool, type QueryResult, type QueryResultRow } from "pg";
+import { config } from "./config.js";
+import { getCountry } from "./geo.js";
+import { k, redis } from "./redis.js";
+import type { IndexRefs, StoredJob } from "./types.js";
+
+export interface PostgresJobInput {
+  job: StoredJob;
+  description?: string | null;
+  hash?: string | null;
+  lastSeenAt?: string | Date | null;
+}
+export interface CrawlWriteResult {
+  written: number;
+  added: number;
+  updated: number;
+  touched: number;
+  duplicates: number;
+  ids: string[];
+}
+
+const pool = config.databaseUrl
+  ? new Pool({
+      connectionString: config.databaseUrl,
+      max: Math.max(1, Math.min(20, config.pgPoolMax)),
+      connectionTimeoutMillis: config.pgConnectionTimeoutMs,
+      idleTimeoutMillis: 30_000,
+      allowExitOnIdle: true,
+    })
+  : null;
+
+pool?.on("error", (error) => console.error("postgres idle-client error:", error.message));
+
+export const isPostgresEnabled = (): boolean => pool !== null;
+export const isPostgresPrimary = (): boolean => config.jobsStorageMode === "postgres";
+
+export async function pgQuery<T extends QueryResultRow = any>(sql: string, values: unknown[] = []): Promise<QueryResult<T>> {
+  if (!pool) throw new Error("PostgreSQL is disabled. Configure NVOID_JOBS_DATABASE_URL.");
+  return pool.query<T>(sql, values);
+}
+
+,
+] as const;
+
+/**
+ * Apply the idempotent schema migration automatically before startup, backfill,
+ * verification or PostgreSQL-primary operation. A transaction-scoped advisory
+ * lock prevents multiple PM2 processes from applying the same DDL concurrently.
+ */
+async function migratePostgresSchema(): Promise<void> {
+  if (!pool) throw new Error("NVOID_JOBS_DATABASE_URL is required for PostgreSQL storage.");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('nvoidai:career:monalisa.agent_jobs:schema-v1'))");
+    for (const migration of POSTGRES_SCHEMA_MIGRATIONS) {
+      await client.query(migration);
+    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`PostgreSQL schema migration failed: ${message}`);
+  } finally {
+    client.release();
+  }
+}
+
 export async function assertPostgresReady(): Promise<void> {
   if (!pool) throw new Error("NVOID_JOBS_DATABASE_URL is required for PostgreSQL storage mode.");
-  const r = await pool.query(`
-    SELECT current_database() AS database,
-           to_regclass('monalisa.agent_jobs') AS jobs_table
-  `);
-  if (r.rows[0]?.database !== "career") {
-    throw new Error(`PostgreSQL must connect to database career; current database is ${r.rows[0]?.database}`);
+  const database = await pool.query("SELECT current_database() AS database");
+  if (database.rows[0]?.database !== "career") {
+    throw new Error(`PostgreSQL must connect to database career; current database is ${database.rows[0]?.database}`);
   }
-  if (!r.rows[0]?.jobs_table) throw new Error("PostgreSQL table monalisa.agent_jobs was not found.");
+
+  // No manual SQL step is required: bring a legacy agent_jobs table up to the
+  // current schema before any API, crawler, backfill or verification query.
+  await migratePostgresSchema();
+
   const required = [
     "id","title","company","location","remote","work_mode","job_type","level","experience",
     "notice_period_days","salary","skills","summary","posted_at","first_seen","valid_through",
@@ -63,7 +191,7 @@ export async function assertPostgresReady(): Promise<void> {
   `);
   const found = new Set(columns.rows.map((x: {column_name:string}) => x.column_name));
   const missing = required.filter((name) => !found.has(name));
-  if (missing.length) throw new Error("PostgreSQL schema migration required; missing columns: " + missing.join(", "));
+  if (missing.length) throw new Error("PostgreSQL schema migration incomplete; missing columns: " + missing.join(", "));
 }
 
 const JSONB_POSITIONS = new Set([3, 8, 10, 11, 16, 25]);
