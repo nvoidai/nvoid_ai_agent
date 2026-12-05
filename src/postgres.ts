@@ -261,25 +261,29 @@ export async function clearRedisJobIdentity(ids: string[]): Promise<void> {
 /** Delete one PostgreSQL job; in primary mode also remove its legacy Redis identity so migration verification stays consistent. */
 export async function deletePostgresJob(id: string): Promise<boolean> {
   if (!pool) return false;
+  if (isPostgresPrimary()) await clearRedisJobIdentity([id]);
   const result = await pool.query("DELETE FROM monalisa.agent_jobs WHERE id = $1 RETURNING id", [id]);
-  if (isPostgresPrimary() && result.rowCount) await clearRedisJobIdentity([id]);
   return (result.rowCount ?? 0) > 0;
 }
 export async function reconcilePostgresBoard(ck: string, seen: Set<string>): Promise<number> {
   if (!pool) throw new Error("PostgreSQL is disabled.");
   const ids = [...seen];
+  const stale = ids.length
+    ? await pool.query("SELECT id FROM monalisa.agent_jobs WHERE board_key = $1 AND NOT (id = ANY($2::varchar[]))", [ck, ids])
+    : await pool.query("SELECT id FROM monalisa.agent_jobs WHERE board_key = $1", [ck]);
+  const deletedIds = stale.rows.map(row => String(row.id));
+  if (deletedIds.length) await clearRedisJobIdentity(deletedIds);
   const result = ids.length
-    ? await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1 AND NOT (id = ANY($2::varchar[])) RETURNING id", [ck, ids])
-    : await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1 RETURNING id", [ck]);
-  const deleted = result.rows.map(row => String(row.id));
-  if (deleted.length) await clearRedisJobIdentity(deleted);
+    ? await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1 AND NOT (id = ANY($2::varchar[]))", [ck, ids])
+    : await pool.query("DELETE FROM monalisa.agent_jobs WHERE board_key = $1", [ck]);
   return result.rowCount ?? 0;
 }
 export async function sweepPostgresExpired(cutoff: number): Promise<number> {
   if (!pool) throw new Error("PostgreSQL is disabled.");
-  const result = await pool.query("DELETE FROM monalisa.agent_jobs WHERE last_seen_at < $1 RETURNING id", [new Date(cutoff)]);
-  const deleted = result.rows.map(row => String(row.id));
-  if (deleted.length) await clearRedisJobIdentity(deleted);
+  const stale = await pool.query("SELECT id FROM monalisa.agent_jobs WHERE last_seen_at < $1", [new Date(cutoff)]);
+  const deletedIds = stale.rows.map(row => String(row.id));
+  if (deletedIds.length) await clearRedisJobIdentity(deletedIds);
+  const result = await pool.query("DELETE FROM monalisa.agent_jobs WHERE last_seen_at < $1", [new Date(cutoff)]);
   return result.rowCount ?? 0;
 }
 
