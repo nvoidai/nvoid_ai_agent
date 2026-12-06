@@ -88,6 +88,8 @@ const DDL = [
   `CREATE TABLE IF NOT EXISTS runs (id bigserial PRIMARY KEY, data jsonb NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS kv (key text PRIMARY KEY, value text NOT NULL, updated_at bigint NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS counters (name text PRIMARY KEY, n bigint NOT NULL DEFAULT 0)`,
+  // optional public-shape copy of every job (NVOID_JOBS_MIRROR_AGENT_JOBS=true). Its own table: it must never be the main `jobs` table
+  `CREATE TABLE IF NOT EXISTS "${config.mirrorTable}" (id text PRIMARY KEY, title text NOT NULL, company text, location jsonb NOT NULL, remote boolean NOT NULL DEFAULT false, work_mode text, job_type text, level text, experience jsonb, notice_period_days int, salary jsonb, skills jsonb NOT NULL DEFAULT '[]'::jsonb, summary text, posted_at timestamptz, first_seen timestamptz NOT NULL, valid_through timestamptz, source jsonb NOT NULL, url text NOT NULL, apply_url text)`,
   `CREATE UNLOGGED TABLE IF NOT EXISTS rate_limit (id text NOT NULL, bucket bigint NOT NULL, n int NOT NULL DEFAULT 0, PRIMARY KEY (id, bucket))`,
 ];
 

@@ -2,7 +2,7 @@
  * PostgreSQL CRUD, queue and mirror test (real database, throw-away schema; see test/helpers.ts).
  *   create/update  upsertJobs        read  getStored / getDescription / searchJobs        delete  removeJob / reconcileBoard / sweepExpired
  *   queue          addTasks / claimDue (two workers never get the same task) / reschedule / forceDue
- *   mirror         nvoid_agent.jobs is kept in the public job shape (best effort)
+ *   mirror         the optional agent_jobs copy is kept in the public job shape (best effort)
  */
 import { useTestDb } from "./helpers.js";
 useTestDb("crud");
@@ -78,29 +78,28 @@ await reschedule(a[0], 1); await addTasks([["skill|x|y|all", 0]]);
 check("queue: a worker limited to some kinds only gets those", (await claimDue(Date.now(), Date.now() + 1000, 5, ["skill|"])).every((x) => x.startsWith("skill|")) && (await claimDue(Date.now(), Date.now() + 1000, 5, ["board|"])).join() === a[0]);
 check("queue: forceDue makes a kind due now", (await forceDue(["board"])) === 30 && (await db.query("SELECT count(*) AS n FROM sched WHERE due_at <= $1 AND id LIKE 'board|%'", [Date.now()])).rows[0].n === "30");
 
+await addTasks([["skill|web|java|IN:noida", 0], ["discover|web", 0], ["skill|himalayas|java|all", 0]]);
+check("queue: web-search tasks can be held back so they never take every worker slot", (await claimDue(Date.now(), Date.now() + 1000, 10, ["skill|", "discover|"], ["skill|web|%", "discover|web"])).join() === "skill|himalayas|java|all" && (await claimDue(Date.now(), Date.now() + 1000, 10, ["skill|", "discover|"], [])).length === 2);
+
 // ---------------- rate limit table
 const rl = async () => Number((await db.query(`INSERT INTO rate_limit (id, bucket, n) VALUES ('k', 1, 1) ON CONFLICT (id, bucket) DO UPDATE SET n = rate_limit.n + 1 RETURNING n`)).rows[0].n);
 check("rate limit: the counter goes up per call", (await rl()) === 1 && (await rl()) === 2);
 
-// ---------------- mirror: nvoid_agent.jobs (created here only when the scratch database has no such schema)
-const hadMedusa = (await db.query("SELECT 1 FROM information_schema.schemata WHERE schema_name = 'medusa'")).rowCount! > 0;
-if (!hadMedusa) {
-  await db.query("CREATE SCHEMA medusa");
-  await db.query(`CREATE TABLE nvoid_agent.jobs (id varchar PRIMARY KEY, title text, company text, location jsonb, remote boolean, work_mode text, job_type text, level text, experience jsonb, notice_period_days int, salary jsonb, skills jsonb, summary text, posted_at timestamptz, first_seen timestamptz, valid_through timestamptz, source jsonb, url text, apply_url text)`);
-}
+// ---------------- mirror: the optional public-shape copy lives in its OWN table (agent_jobs), never in `jobs`
+const MIRROR = `"${db.SCHEMA}"."${config.mirrorTable}"`;
 try {
   config.mirrorAgentJobs = true;
   const m = await upsertJobs([raw(21), raw(22)], src);
-  const rows = (await db.query("SELECT id, location->>'country' AS country, salary->>'currency' AS cur, skills @> '[\"java\"]'::jsonb AS java FROM nvoid_agent.jobs WHERE id = ANY($1::text[])", [m.ids])).rows;
-  check("mirror: new jobs also land in nvoid_agent.jobs in the public shape", rows.length === 2 && rows.every((r) => r.country === "IN" && r.cur === "INR" && r.java === true), JSON.stringify(rows));
+  const rows = (await db.query(`SELECT id, location->>'country' AS country, salary->>'currency' AS cur, skills @> '["java"]'::jsonb AS java FROM ${MIRROR} WHERE id = ANY($1::text[])`, [m.ids])).rows;
+  check("mirror: new jobs also land in the agent_jobs table in the public shape", rows.length === 2 && rows.every((r) => r.country === "IN" && r.cur === "INR" && r.java === true), JSON.stringify(rows));
+  check("mirror: the main jobs table is untouched by it (still 2 jobs there)", (await db.query("SELECT count(*) AS n FROM jobs WHERE id = ANY($1::text[])", [m.ids])).rows[0].n === "2");
   await removeJob(m.ids[0]);
-  check("mirror: deleting a job deletes it there too", (await db.query("SELECT 1 FROM nvoid_agent.jobs WHERE id = $1", [m.ids[0]])).rowCount === 0 && (await db.query("SELECT 1 FROM nvoid_agent.jobs WHERE id = $1", [m.ids[1]])).rowCount === 1);
-  await db.query("DROP TABLE nvoid_agent.jobs");
+  check("mirror: deleting a job deletes it from the mirror only once, and the other job stays in both", (await db.query(`SELECT 1 FROM ${MIRROR} WHERE id = $1`, [m.ids[0]])).rowCount === 0 && (await db.query(`SELECT 1 FROM ${MIRROR} WHERE id = $1`, [m.ids[1]])).rowCount === 1 && (await getStored(m.ids[1])) !== null);
+  await db.query(`DROP TABLE ${MIRROR}`);
   const down = await upsertJobs([raw(23)], src);
   check("mirror: a broken mirror never stops crawling (the primary write still succeeds)", down.added === 1 && (await getStored(down.ids[0])) !== null);
 } finally {
   config.mirrorAgentJobs = false;
-  if (!hadMedusa) await db.query("DROP SCHEMA IF EXISTS medusa CASCADE");
 }
 
 await db.dropSchema();

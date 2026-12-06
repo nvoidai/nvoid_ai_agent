@@ -13,12 +13,21 @@ await ensureSchema();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function status() {
-  const runs = (await query<{ data: { task: string; status: string; found: number; added: number } }>(`SELECT data FROM runs ORDER BY id DESC LIMIT 200`)).rows.map((r) => r.data);
+  const runs = (await query<{ data: { task: string; status: string; found: number; added: number } }>(`SELECT data FROM runs ORDER BY id DESC LIMIT 500`)).rows.map((r) => r.data);
   const group = (t: string) => { const [type, rest] = [t.slice(0, t.indexOf("|")), t.slice(t.indexOf("|") + 1)]; return type === "board" ? `board (${rest.split(":")[0]})` : type === "skill" ? `skill|${rest.split("|")[0]}` : t; };
   const g = new Map<string, { ok: number; err: number; found: number; added: number; sample?: string }>();
   for (const r of runs) { const x = g.get(group(r.task)) ?? { ok: 0, err: 0, found: 0, added: 0 }; if (r.status.startsWith("error")) { x.err++; x.sample ??= r.status.slice(0, 90); } else x.ok++; x.found += r.found; x.added += r.added; g.set(group(r.task), x); }
   console.log(`last ${runs.length} tasks, by source:`);
   console.table([...g].map(([source, x]) => ({ source, ok: x.ok, errors: x.err, jobsSeen: x.found, jobsNew: x.added, firstError: x.sample ?? "" })));
+  // where does the time go? (the last 500 task runs)
+  const timed = (await query<{ data: { task: string; ms: number; status: string; found: number } }>(`SELECT data FROM runs ORDER BY id DESC LIMIT 500`)).rows.map((r) => r.data);
+  const kind = (t: string) => { const [a, b] = t.split("|"); return a === "board" ? "board" : a === "skill" ? `skill|${b}` : a === "discover" ? t : a; };
+  const tk = new Map<string, { n: number; ms: number; max: number }>();
+  for (const r of timed) { const x = tk.get(kind(r.task)) ?? { n: 0, ms: 0, max: 0 }; x.n++; x.ms += r.ms; x.max = Math.max(x.max, r.ms); tk.set(kind(r.task), x); }
+  console.log("\ntime per task type (last 500 runs):"); console.table([...tk].sort((a, b) => b[1].ms - a[1].ms).map(([type, x]) => ({ type, runs: x.n, avgSeconds: Math.round(x.ms / x.n / 100) / 10, maxSeconds: Math.round(x.max / 100) / 10, totalMinutes: Math.round(x.ms / 6000) / 10 })));
+  console.log("slowest tasks:"); console.table([...timed].sort((a, b) => b.ms - a.ms).slice(0, 8).map((r) => ({ task: r.task.slice(0, 60), seconds: Math.round(r.ms / 100) / 10, jobs: r.found, status: r.status.slice(0, 50) })));
+  const why = new Map<string, number>(); for (const r of timed) if (r.status.startsWith("error")) { const k2 = r.status.replace(/[0-9a-f]{8,}|\d+/g, "#").slice(0, 70); why.set(k2, (why.get(k2) ?? 0) + 1); }
+  if (why.size) { console.log("most common errors:"); console.table([...why].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([error, runs]) => ({ error, runs }))); }
   const cos = await listCompanies(), by: Record<string, number> = {};
   for (const c of cos) by[c.atsType ?? (c.careersUrl ? "career-page" : "not probed yet")] = (by[c.atsType ?? (c.careersUrl ? "career-page" : "not probed yet")] ?? 0) + 1;
   console.log("company boards by type:", JSON.stringify(by), "| no public job board found:", cos.filter((c) => c.lastStatus?.startsWith("no public")).length);

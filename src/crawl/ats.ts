@@ -78,22 +78,29 @@ export async function fetchAts(type: AtsType, token: string, company: string): P
     const fill = (tpl: string, path = "") => tpl.replace("{host}", host).replace("{tenant}", tenant).replace("{site}", site).replace("{path}", path);
     const out: RawJob[] = [];
     let details = 0;
-    for (let offset = 0; offset < config.maxJobsPerBoard; offset += 20) {
-      const d = await postJson(fill(config.atsUrls.workday), { appliedFacets: {}, limit: 20, offset, searchText: "" });
-      const posts: any[] = d.jobPostings ?? [];
-      for (const j of posts) {
-        let location: string = j.locationsText ?? "";
-        let description = (j.bulletFields ?? []).join(" ");
-        if (/^\d+\s+locations?$/i.test(location) && j.externalPath && details++ < 120) { // "2 Locations": ask the job itself where
-          try {
-            const info = (await getJson(fill(config.atsUrls.workdayDetail, j.externalPath))).jobPostingInfo ?? {};
-            location = [info.location, ...(info.additionalLocations ?? [])].filter(Boolean).join(" | ") || location;
-            if (info.jobDescription) description = stripHtml(String(info.jobDescription)).slice(0, 8000);
-          } catch { /* keep the short text */ }
+    const PAR = 4;                                     // pages fetched together: hides the network delay, the per-host throttle still spaces the requests
+    const page = (offset: number, first: boolean) => postJson(fill(config.atsUrls.workday), { appliedFacets: {}, limit: 20, offset, searchText: "" }).catch((e) => { if (first) throw e; return { jobPostings: [] }; });
+    let finished = false;
+    for (let offset = 0; offset < config.maxJobsPerBoard && !finished; offset += 20 * PAR) {
+      const offsets = Array.from({ length: PAR }, (_, i) => offset + i * 20).filter((o) => o < config.maxJobsPerBoard);
+      const pages = await Promise.all(offsets.map((o) => page(o, o === 0)));
+      const need: { j: any; at: number }[] = [];
+      for (const d of pages) {
+        const posts: any[] = d.jobPostings ?? [];
+        for (const j of posts) {
+          const location: string = j.locationsText ?? "";
+          out.push({ title: j.title, company, location, url: `https://${host}/en-US/${site}${j.externalPath}`, description: (j.bulletFields ?? []).join(" ") || undefined, postedAt: j.postedOn });
+          if (/^\d+\s+locations?$/i.test(location) && j.externalPath && details++ < 120) need.push({ j, at: out.length - 1 }); // "2 Locations": ask the job itself where
         }
-        out.push({ title: j.title, company, location, url: `https://${host}/en-US/${site}${j.externalPath}`, description: description || undefined, postedAt: j.postedOn });
+        if (posts.length < 20) finished = true;
       }
-      if (posts.length < 20) break;
+      for (let i = 0; i < need.length; i += PAR) await Promise.all(need.slice(i, i + PAR).map(async ({ j, at }) => {
+        try {
+          const info = (await getJson(fill(config.atsUrls.workdayDetail, j.externalPath))).jobPostingInfo ?? {};
+          out[at].location = [info.location, ...(info.additionalLocations ?? [])].filter(Boolean).join(" | ") || out[at].location;
+          if (info.jobDescription) out[at].description = stripHtml(String(info.jobDescription)).slice(0, 8000);
+        } catch { /* keep the short text */ }
+      }));
     }
     return out;
   }

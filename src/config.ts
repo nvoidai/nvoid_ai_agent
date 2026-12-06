@@ -21,9 +21,10 @@ export const config = {
   // ---- PostgreSQL: the only data store (jobs, search indexes, companies, crawl queue, stats)
   databaseUrl: e.NVOID_JOBS_DATABASE_URL ?? e.DATABASE_URL ?? "",
   pgSchema: e.NVOID_JOBS_PG_SCHEMA ?? "nvoid_agent",            // every table of this service lives in this schema
-  pgPoolMax: num(e.NVOID_JOBS_PG_POOL_MAX, 10),
+  pgPoolMax: num(e.NVOID_JOBS_PG_POOL_MAX, 15),
   pgConnectionTimeoutMs: num(e.NVOID_JOBS_PG_CONNECTION_TIMEOUT_MS, 5000),
-  mirrorAgentJobs: bool(e.NVOID_JOBS_MIRROR_AGENT_JOBS, true),  // also keep the public job shape in nvoid_agent.jobs (best effort, for the other NvoidAI services)
+  mirrorAgentJobs: bool(e.NVOID_JOBS_MIRROR_AGENT_JOBS, false), // optional second copy of every job in the public shape, in its OWN table (below). Off by default: the `jobs` table is already the source of truth
+  mirrorTable: e.NVOID_JOBS_MIRROR_TABLE ?? "agent_jobs",        // table name inside NVOID_JOBS_PG_SCHEMA; never \"jobs\" (that is the main table)
   statsCacheSeconds: num(e.STATS_CACHE_SECONDS, 15),            // GET /agent/stats scans the whole table: reuse the report for this long (0 = always live)
   targetPerCountry: num(e.TARGET_PER_COUNTRY, 300_000),   // the goal shown in /agent/stats (jobs per country); nothing is estimated against it
   queryCacheSeconds: num(e.QUERY_CACHE_SECONDS, 45),
@@ -38,7 +39,9 @@ export const config = {
   maxAgeDays: num(e.MAX_AGE_DAYS, 45),             // a posting whose own date is older than this is not stored
   minQuality: num(e.MIN_QUALITY, 50),              // jobs scoring below this (0-100) are rejected: spam, pay-to-work, no company ...
   // ---- crawler
-  workerConcurrency: num(e.WORKER_CONCURRENCY, 6),
+  workerConcurrency: num(e.WORKER_CONCURRENCY, 12),
+  webConcurrency: num(e.WEB_CONCURRENCY, 1),          // web-search tasks (slow, one-at-a-time by nature) may use at most this many worker slots, so they never starve company boards
+  slowTaskSeconds: num(e.SLOW_TASK_SECONDS, 60),      // a task slower than this is logged with its name
   hostDelayMs: num(e.HOST_DELAY_MS, 1000),
   apiDelayMs: num(e.API_DELAY_MS, 250),
   respectRobots: bool(e.RESPECT_ROBOTS, true),
@@ -98,6 +101,7 @@ export type AtsType = "greenhouse" | "lever" | "ashby" | "smartrecruiters" | "re
 
 /** Fail closed: a production server without an API key would hand out all your data. */
 export function assertConfig() {
+  if (!/^[a-z_][a-z0-9_]{0,40}$/i.test(config.mirrorTable) || config.mirrorTable.toLowerCase() === "jobs") throw new Error(`NVOID_JOBS_MIRROR_TABLE "${config.mirrorTable}" is not allowed: use a plain name that is not "jobs" (the main table)`);
   if (!config.databaseUrl) throw new Error("NVOID_JOBS_DATABASE_URL must be set (postgresql://USER:PASSWORD@HOST:5432/DATABASE; URL-encode special characters in the password)");
   if (config.role !== "worker" && config.env === "production" && !config.apiKeys.length)
     throw new Error("API_KEY (or API_KEYS) must be set when NODE_ENV=production");

@@ -80,6 +80,7 @@ export async function runTask(id: string): Promise<Outcome> {
       const r = await crawlCompany(c);
       if (r.renamed) return { found: r.found, added: r.added, status: r.status, nextMs: 0, drop: true }; // its board now has its own task
       if (r.status === "no job board") return { found: 0, added: 0, status: r.status, nextMs: jitter(30 * DAY) }; // not an error: look again next month
+      if (/^error: (404|410)\b/.test(r.status)) { await clearFails(id); return { found: 0, added: 0, status: r.status, nextMs: jitter(30 * DAY) }; } // the board does not exist (any more): not worth a request every few hours, look again next month
       const bad = r.status !== "ok";
       const fails = bad ? await bumpFails(id) : (await clearFails(id), 0);
       return { found: r.found, added: r.added, status: r.status, nextMs: bad ? Math.min(7 * DAY, HOUR * 2 ** Math.min(fails, 7)) : jitter(r.found > 0 ? config.hotBoardHours * HOUR : config.coldBoardDays * DAY) };

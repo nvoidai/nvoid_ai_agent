@@ -15,11 +15,12 @@ export async function addTasks(items: [string, number][]): Promise<number> {
 }
 
 /** Claim up to `count` due tasks and lease them until `leaseUntil` (visibility timeout): safe with several workers, and a crashed worker's tasks come back. */
-export async function claimDue(now: number, leaseUntil: number, count: number, prefixes: string[] = []): Promise<string[]> {
+export async function claimDue(now: number, leaseUntil: number, count: number, prefixes: string[] = [], exclude: string[] = []): Promise<string[]> {
   const r = await query<{ id: string }>(
     `UPDATE sched SET due_at = $2 WHERE id IN (
        SELECT id FROM sched WHERE due_at <= $1 AND (cardinality($4::text[]) = 0 OR substring(id from 1 for position('|' in id)) = ANY($4::text[]))
-       ORDER BY due_at LIMIT $3 FOR UPDATE SKIP LOCKED) RETURNING id`, [now, leaseUntil, count, prefixes]);
+       AND NOT (id LIKE ANY($5::text[]))
+       ORDER BY due_at LIMIT $3 FOR UPDATE SKIP LOCKED) RETURNING id`, [now, leaseUntil, count, prefixes, exclude]);
   return r.rows.map((x) => x.id);
 }
 export async function reschedule(id: string, dueAt: number): Promise<void> {

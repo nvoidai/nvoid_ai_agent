@@ -83,6 +83,8 @@ const g = await crawlCompany(await upsertCompany({ name: "Gamma Labs" }));
 const gc = await getCompany("greenhouse:gamma");
 check("name-only company: its job board is found by probing, then crawled", g.added === 1 && !!gc, JSON.stringify(g));
 check("  ...the old name-only record is removed (never probed again) and the board has its own queue task", !(await getCompany("name:gamma-labs")) && (await taskDue("board|greenhouse:gamma")) !== undefined && (await taskDue("board|name:gamma-labs")) === undefined, JSON.stringify(g));
+const ghost = await runTask((await upsertCompany({ name: "Ghost Board", atsType: "greenhouse", atsToken: "ghost" }), "board|greenhouse:ghost"));
+check("a board that does not exist (404) is not retried for ~30 days, and is not counted as a failure", /^error: 404/.test(ghost.status) && ghost.nextMs > 25 * 86400000, JSON.stringify(ghost));
 const none = await crawlCompany(await upsertCompany({ name: "Nobody Labs" }));
 check("company with no public board: reported as 'no job board' (retried monthly, not an error)", none.status === "no job board", none.status);
 const nb = await runTask("board|name:nobody-labs");
