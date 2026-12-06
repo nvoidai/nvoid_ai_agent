@@ -8,6 +8,7 @@ module.exports = {
             interpreter: "none",
             instances: 1,
             exec_mode: "fork",
+            version: "1.0.0",
             autorestart: true,
             watch: false,
             max_memory_restart: "2G",
